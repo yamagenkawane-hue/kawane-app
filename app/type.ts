@@ -72,6 +72,7 @@ export type Post = {
   stockDifferenceAmount?: number;
   quantityAdjustmentAmount?: number;
   lotProcessBalances?: LotProcessBalance[];
+  measurementCompletionRecorded?: boolean;
   remainingAmount: number;
   deliveryDate: string;
   completionScheduledDate?: string;

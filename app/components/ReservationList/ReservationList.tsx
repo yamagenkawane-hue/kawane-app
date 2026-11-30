@@ -242,7 +242,7 @@ const ReservationList: React.FC<ReservationRowProps> = ({
         return (
           <React.Fragment key={group.label}>
             <td className={cellClassMap[group.label]}>
-              {renderRows(
+              {(groupBalances.length > 0 || group.label !== "measurement" || !post.measurementCompletionRecorded) && renderRows(
                 groupBalances.map((balance) =>
                   renderProcessLot(
                     balance,
@@ -254,6 +254,9 @@ const ReservationList: React.FC<ReservationRowProps> = ({
                 styles.logRow,
                 "-",
                 getGroupRowClassName,
+              )}
+              {group.label === "measurement" && post.measurementCompletionRecorded && (
+                <Link className={styles.shippingButton} href="/shipping">出荷</Link>
               )}
             </td>
             <td className={amountClassMap[group.label]}>

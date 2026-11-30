@@ -252,6 +252,7 @@ export default function ProductionSchedulesPage() {
   });
   const [loading, setLoading] = useState(false);
   const [numpadTarget, setNumpadTarget] = useState<NumpadTarget | null>(null);
+  const [dateEdit, setDateEdit] = useState<{key: string; value: string} | null>(null);
   const [editingRow, setEditingRow] = useState<EditingRow>(null);
   const [allDepartmentEdits, setAllDepartmentEdits] = useState<
     Record<string, AllDepartmentEdit>
@@ -398,7 +399,7 @@ export default function ProductionSchedulesPage() {
           .map((row) => mapCompletedLotProcess(row, postMap)),
       ];
 
-      setSchedules(filterSchedulesByBackorders(mappedSchedules, mappedPosts));
+      setSchedules(mappedSchedules.filter(schedule => Boolean(schedule.plannedStartDate)));
       setOrderSchedules(mappedPosts);
       setLotProcessBalances(mappedBalances);
     } catch (error) {
@@ -514,9 +515,9 @@ export default function ProductionSchedulesPage() {
     if (post.orderNo && scheduledOrderNos.has(post.orderNo)) return false;
     return true;
   });
-  const filteredDepartmentSchedules = departmentSchedules;
+  const filteredDepartmentSchedules = filterSchedulesByBackorders(departmentSchedules, orderSchedules);
   const allDepartmentRows = orderSchedules.map((post) => {
-    const balances = lotProcessBalances.filter((row) => row.postId === post.id);
+
     const schedulesForPost = schedules.filter(
       (schedule) =>
         (schedule.postId && schedule.postId === post.id) ||
@@ -526,25 +527,10 @@ export default function ProductionSchedulesPage() {
       schedulesForPost.find(
         (schedule) => (schedule.department || "製造G") === department,
       );
-    const datesForDepartment = (department: Department) => {
-      const scheduleDates = schedulesForPost
-        .filter((schedule) => (schedule.department || "製造G") === department)
-        .map((schedule) => schedule.pressCompletedDate)
-        .filter(Boolean);
-      const balanceDates = balances
-        .filter((balance) => getDepartmentForProcess(balance.processName) === department)
-        .map((balance) => balance.completedDate)
-        .filter(Boolean);
-      return Array.from(new Set([...scheduleDates, ...balanceDates])).join(" / ") || "-";
-    };
-
     return {
       ...post,
       pressNumber: Array.from(new Set(schedulesForPost.filter(schedule => (schedule.department || "製造G") === "製造G").map(schedule => pressMachineNumber(schedule.pressNumber)).filter(Boolean))).join(" / ") || "",
       planAmount: scheduleForDepartment("製造G")?.productPlanAmount ?? post.remainingAmount ?? post.orderAmount ?? 0,
-      manufacturingCompletedDate: datesForDepartment("製造G"),
-      qualityCompletedDate: datesForDepartment("品質管理G"),
-      shippingCompletedDate: datesForDepartment("梱包出荷G"),
       manufacturingScheduleDate:
         scheduleForDepartment("製造G")?.pressCompletedDate || "",
       qualityScheduleDate:
@@ -554,11 +540,41 @@ export default function ProductionSchedulesPage() {
     };
   }).filter(row => matchesSearch(row, appliedSearch));
 
+  const saveDepartmentDate = async (postId: string, scheduleId?: string) => {
+    if (!dateEdit || selectedDepartment === "全て") return;
+    setLoading(true);
+    try {
+      const {error} = await supabase.rpc("save_daily_department_date", {
+        p_post_id: postId, p_department: selectedDepartment,
+        p_date: dateEdit.value || null, p_schedule_id: scheduleId || null,
+      });
+      if (error) throw error;
+      setDateEdit(null);
+      await fetchSchedules();
+    } catch (error) {
+      console.error(error);
+      alert("完了予定日の保存に失敗しました");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const dateCell = (key: string, value: string) => dateEdit?.key === key
+    ? <input type="date" className={`${styles.tableInput} ${styles.dateInput}`} aria-label={selectedDepartment + "の完了予定日"}
+        value={dateEdit.value} onChange={event => setDateEdit({key, value: event.target.value})} />
+    : renderCellText(value);
+
+  const dateActions = (key: string, value: string, postId: string, scheduleId?: string) =>
+    dateEdit?.key === key ? <>
+      <button className={styles.saveButton} disabled={loading} onClick={() => saveDepartmentDate(postId, scheduleId)}>保存</button>
+      <button disabled={loading} onClick={() => setDateEdit(null)}>キャンセル</button>
+    </> : <button className={styles.editButton} disabled={loading || !postId} onClick={() => setDateEdit({key, value})}>編集</button>;
+
   const showSearchFields = selectedDepartment === "全て";
   const showManufacturingColumns =
     selectedDepartment === "製造G" || selectedDepartment === "全て";
   const emptyColSpan =
-    selectedDepartment === "全て" ? 13 : showManufacturingColumns ? 10 : 9;
+    selectedDepartment === "全て" ? 13 : showManufacturingColumns ? 11 : 9;
 
   return (
     <div className={styles.container}>
@@ -578,7 +594,7 @@ export default function ProductionSchedulesPage() {
             id="department-select"
             className={styles.departmentSelect}
             value={selectedDepartment}
-            onChange={(e) => setSelectedDepartment(e.target.value as DepartmentFilter)}
+            onChange={(e) => { setDateEdit(null); setEditingRow(null); setSelectedDepartment(e.target.value as DepartmentFilter); }}
           >
             <option value="全て">全て</option>
             {DEPARTMENTS.map((department) => (
@@ -727,7 +743,7 @@ export default function ProductionSchedulesPage() {
                 </>
               )}
               <th>納期</th>
-              {selectedDepartment !== "製造G" && <th>操作</th>}
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -741,8 +757,9 @@ export default function ProductionSchedulesPage() {
                 <td>{renderCellText(post.planAmount || 0)}</td>
                 <td>{renderCellText(pressMachineNumber(post.pressNumber) || "-")}</td>
                 <td>-</td>
-                <td><input className={`${styles.tableInput} ${styles.dateInput}`} disabled type="date" value={post.completionScheduledDate || ""} /></td>
+                <td>{dateCell(post.id, post.completionScheduledDate || "")}</td>
                 <td><input className={`${styles.tableInput} ${styles.dateInput}`} disabled type="date" value={post.deliveryDate || ""} /></td>
+                <td>{dateActions(post.id, post.completionScheduledDate || "", post.id)}</td>
               </tr>
             ))}
             {selectedDepartment === "製造G" && filteredDepartmentSchedules.map(schedule => (
@@ -755,12 +772,16 @@ export default function ProductionSchedulesPage() {
                 <td>{renderCellText(schedule.productPlanAmount || 0)}</td>
                 <td>{renderCellText(pressMachineNumber(schedule.pressNumber))}</td>
                 <td><input className={`${styles.tableInput} ${styles.numberInput}`} disabled inputMode="numeric" value={schedule.pressCompletedAmount || ""} /></td>
-                <td><input className={`${styles.tableInput} ${styles.dateInput}`} disabled type="date" value={schedule.pressCompletedDate || ""} /></td>
+                <td>{dateCell(schedule.id, schedule.pressCompletedDate || "")}</td>
                 <td><input className={`${styles.tableInput} ${styles.dateInput}`} disabled type="date" value={schedule.deliveryDate || ""} /></td>
+                <td>{dateActions(schedule.id, schedule.pressCompletedDate || "", schedule.postId || orderSchedules.find(post => post.orderNo === schedule.orderNo)?.id || "", schedule.id)}</td>
               </tr>
             ))}
             {selectedDepartment !== "製造G" && selectedDepartment !== "全て" &&
-              departmentBalanceRows.map((row) => (
+              departmentBalanceRows.map((row) => {
+                const schedule = departmentSchedules.find(s => s.postId ? s.postId === row.postId : s.orderNo === row.orderNo);
+                const date = schedule?.pressCompletedDate || "";
+                return (
                 <tr
                   key={`balance-${row.id}`}
                   className={isOverdue(row.deliveryDate) ? styles.dangerRow : ""}
@@ -771,13 +792,13 @@ export default function ProductionSchedulesPage() {
                   <td>{renderCellText(row.plannedStartDate)}</td>
                   <td>{renderCellText(row.quantity)}</td>
                   <td>{renderCellText(row.completedAmount)}</td>
-                  <td>{renderCellText(row.completedDate)}</td>
+                  <td>{dateCell(row.id, date)}</td>
                   <td>{renderCellText(row.deliveryDate)}</td>
                   <td className={styles.actionArea}>
-                    <span className={styles.readOnlyText}>{row.processName}</span>
+                    {dateActions(row.id, date, row.postId, schedule?.id)}
                   </td>
                 </tr>
-              ))}
+              );})}
             {selectedDepartment === "全て" &&
               allDepartmentRows.map((row) => {
                 const editing = isEditing("all", row.id);
@@ -815,7 +836,7 @@ export default function ProductionSchedulesPage() {
                           onChange={(e) => handleAllDepartmentChange(row.id, "manufacturingCompletedDate", e.target.value)}
                         />
                       ) : (
-                        renderCellText(row.manufacturingCompletedDate)
+                        renderCellText(row.manufacturingScheduleDate)
                       )}
                     </td>
                     <td>
@@ -834,7 +855,7 @@ export default function ProductionSchedulesPage() {
                           }
                         />
                       ) : (
-                        renderCellText(row.qualityCompletedDate)
+                        renderCellText(row.qualityScheduleDate)
                       )}
                     </td>
                     <td>
@@ -853,7 +874,7 @@ export default function ProductionSchedulesPage() {
                           }
                         />
                       ) : (
-                        renderCellText(row.shippingCompletedDate)
+                        renderCellText(row.shippingScheduleDate)
                       )}
                     </td>
                     <td>{renderCellText(row.deliveryDate)}</td>

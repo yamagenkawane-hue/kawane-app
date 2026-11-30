@@ -3,7 +3,7 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { subDays } from "date-fns";
+import { scheduledShippingDate } from "@/lib/orderEntry";
 import Numpad from "@/app/components/Numpad/Numpad";
 import supabase from "@/lib/supabase";
 import { CustomerMaster } from "@/app/type";
@@ -41,7 +41,6 @@ type ShippingPostGroup = {
 const CUSTOMER_SELECT_COLUMNS =
   "id,customer_name,shipping_offset_days,note";
 
-const formatDate = (date: Date) => date.toISOString().slice(0, 10);
 
 const escapeHtml = (value: string | number) =>
   String(value)
@@ -80,7 +79,7 @@ export default function ShippingPage() {
           .gt("available_quantity", 0).order("post_id").order("lot_id").range(from, to)),
         fetchAllRows((from, to) => supabase.from("customer_master").select(CUSTOMER_SELECT_COLUMNS).order("id").range(from, to)),
         fetchAllRows((from, to) => supabase.from("v_posts_with_master")
-          .select("id,order_no,product_code,product_name,customer_name,order_amount,delivery_date,completion_scheduled_date")
+          .select("id,order_no,product_code,product_name,customer_name,order_amount,delivery_date,completion_scheduled_date,shipping_date_override")
           .or("delete.is.null,delete.eq.false").is("shipment_closed_at", null).order("id").range(from, to)),
         fetchAllRows((from, to) => supabase.from("shipments")
           .select("post_id,order_no,quantity,cancelled").or("cancelled.is.null,cancelled.eq.false").order("id").range(from, to)),
@@ -92,9 +91,9 @@ export default function ShippingPage() {
       const orders = orderResult.data || [];
       const shipped = buildShippedAmountMap(orders, shipmentResult.data || []);
       const outstanding = orders.filter(order => (shipped.get(order.id) || 0) < Number(order.order_amount || 0));
-      const outstandingIds = new Set(outstanding.map(order => order.id));
+      const shippingOverrides = new Map(outstanding.map(order => [order.id, order.shipping_date_override]));
       const shippingRows = (stockResult.data || []).filter(
-        row => outstandingIds.has(row.post_id) && Number(row.available_quantity) > 0,
+        row => shippingOverrides.has(row.post_id) && Number(row.available_quantity) > 0,
       );
 
       const customerList: CustomerMaster[] = (customerResult.data || []).map(
@@ -109,8 +108,7 @@ export default function ShippingPage() {
       const mappedPosts: ShippingPost[] = shippingRows.map((row) => {
         const customer = customerList.find(item => item.customerName === row.customer_name);
         const deliveryDate = String(row.delivery_date || "");
-        const scheduledDate = deliveryDate
-          ? formatDate(subDays(new Date(deliveryDate), customer?.shippingOffsetDays || 0)) : "";
+        const scheduledDate = scheduledShippingDate(deliveryDate, customer?.shippingOffsetDays, shippingOverrides.get(row.post_id));
         return {
           id: row.post_id, postId: row.post_id, rowKey: `${row.post_id}:${row.lot_id}`,
           lotId: row.lot_id, lotNo: row.lot_no, orderNo: row.order_no,

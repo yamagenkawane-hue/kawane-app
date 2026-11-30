@@ -290,7 +290,11 @@ const Reservation = () => {
         if(scheduleError) throw new Error(['PGRST205','42P01','42703','PGRST204'].includes(scheduleError.code||'')?"残数分の外注日程を管理するDB更新が未反映です。更新後に再実行してください。":scheduleError.message);
         const schedules=(scheduleRows||[]).map(row=>mapOutsourceRemainder(row as Record<string,unknown>));
         const pending=schedules.filter(row=>row.quantity>row.movedAmount);
-        const remaining=Math.max(0,Number(source.planned_amount||0)-Number(source.completed_amount||0));
+        const processBalances = posts.find(post => post.id === balance.postId)?.lotProcessBalances || [];
+        const inProcess = processBalances.reduce((sum, item) =>
+          item.orderProcessId === balance.orderProcessId && !item.isHistoryOnly
+            ? sum + Math.max(0, item.quantity) : sum, 0);
+        const remaining = Math.max(inProcess, Number(source.planned_amount || 0) - Number(source.completed_amount || 0));
         if(pending.length>0 || (Number(source.completed_amount)>0 && source.outsource_returned_date)) {
           const first=pending[0];
           const available=availableRemainderAmount(remaining,schedules);

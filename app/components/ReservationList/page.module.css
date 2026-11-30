@@ -1056,3 +1056,13 @@
 .averageRow.actionLogRow {
   min-height: 170px;
 }
+.measurementCell .shippingButton {
+  display: block;
+  width: fit-content;
+  margin: 4px auto;
+  padding: 3px 10px;
+  border-radius: 5px;
+  background: #1765ab;
+  color: white;
+  text-decoration: none;
+}

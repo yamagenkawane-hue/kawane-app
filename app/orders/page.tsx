@@ -15,7 +15,7 @@ import styles from "./page.module.css";
 import { CustomerMaster, InventoryAllocation, PostData } from "@/app/type";
 import { buildShippedAmountMap } from "@/lib/orderVisibility";
 import { fetchAllRows } from "@/lib/fetchAllRows";
-import { plannedStartDateError } from "@/lib/orderEntry";
+import { plannedStartDateError, scheduledShippingDate } from "@/lib/orderEntry";
 import { buildOrderManufacturingLots, type ManufacturingLot } from "@/lib/orderManufacturingLots";
 import {
   buildFinalProcessCompletionMap,
@@ -29,6 +29,7 @@ import {
 type AdjustedPost = PostData & {
   transferSource: string;
   shippingScheduledDate: string;
+  shippingDateOverride: string;
   scheduledDate?: string;
   allocatedAmount: number;
   allocationConfirmed: boolean;
@@ -39,19 +40,13 @@ type AdjustedPost = PostData & {
 };
 
 const POST_SELECT_COLUMNS =
-  "id,delete,shipment_closed_at,order_no,lot_no,planned_start_date,product_code,product_name,customer_name,order_amount,remaining_amount,status,completion_scheduled_date,delivery_date,remark";
+  "id,delete,shipment_closed_at,order_no,lot_no,planned_start_date,product_code,product_name,customer_name,order_amount,remaining_amount,status,completion_scheduled_date,delivery_date,shipping_date_override,remark";
 
 const CUSTOMER_SELECT_COLUMNS =
   "id,customer_name,shipping_offset_days,note";
 
 const ALLOCATION_SELECT_COLUMNS =
   "id,post_id,inventory_item_id,product_code,lot_no,allocated_amount,shipped_amount,confirmed_at";
-
-const addDays = (dateText: string, days: number) => {
-  const date = dateText ? new Date(dateText) : new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
-};
 
 const customerNameCollator = new Intl.Collator("ja", {
   numeric: true,
@@ -239,7 +234,7 @@ const OrdersPage = () => {
         orderProcessResult.data || [],
       );
 
-      const rawData: PostData[] = (data || []).map((row) => {
+      const rawData = (data || []).map((row) => {
         const processProgress =
           processProgressMap.get(row.id) || createEmptyProcessProgress();
         const productionProgress =
@@ -307,6 +302,7 @@ const OrdersPage = () => {
           completionScheduledDate:
             row.completion_scheduled_date || row.delivery_date || "",
           deliveryDate: row.delivery_date || "",
+          shippingDateOverride: row.shipping_date_override || "",
           remark: row.remark || "",
           manufacturingAmount: sumProcessLogs(manufacturingLogs),
           cleaningAmount: sumProcessLogs(cleaningLogs),
@@ -348,9 +344,9 @@ const OrdersPage = () => {
         const customer = customerList.find(
           (item) => item.customerName === post.customerName,
         );
-        const shippingScheduledDate = addDays(
+        const shippingScheduledDate = scheduledShippingDate(
           post.deliveryDate,
-          -Number(customer?.shippingOffsetDays || 0),
+          customer?.shippingOffsetDays, post.shippingDateOverride,
         );
         const postAllocations = allocationMap[post.id] || [];
         const allocatedAmount = postAllocations.reduce(
@@ -474,6 +470,7 @@ const OrdersPage = () => {
         completion_scheduled_date:
           editingPost.completionScheduledDate || editingPost.deliveryDate || null,
         delivery_date: editingPost.deliveryDate || null,
+        shipping_date_override: editingPost.shippingDateOverride || null,
         remark: editingPost.remark || "",
         updated_at: new Date().toISOString(),
       })
@@ -664,7 +661,14 @@ const OrdersPage = () => {
                       post.deliveryDate
                     )}
                   </td>
-                  <td>{post.shippingScheduledDate}</td>
+                  <td>{editing ? (
+                    <>
+                      <input className={styles.tableInput} type="date" aria-label="出荷予定日"
+                        value={editingPost.shippingDateOverride}
+                        onChange={event => updateEditingPost("shippingDateOverride", event.target.value)} />
+                      <small>空欄で自動計算</small>
+                    </>
+                  ) : post.shippingScheduledDate || "-"}</td>
                   <td>
                     {post.allocationConfirmed ? (
                       <span className={styles.confirmedBadge}>確定済み</span>

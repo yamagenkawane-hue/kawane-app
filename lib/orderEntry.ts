@@ -15,9 +15,14 @@ export function isCalendarDate(value: string): boolean {
 }
 
 export function completionDateForCustomer(deliveryDate: string, customer?: CustomerMaster): string {
-  if (!isCalendarDate(deliveryDate) || !customer) return "";
+  return customer ? scheduledShippingDate(deliveryDate, customer.shippingOffsetDays) : "";
+}
+
+export function scheduledShippingDate(deliveryDate: string, offsetDays = 0, override?: string | null): string {
+  if (override) return override;
+  if (!isCalendarDate(deliveryDate)) return "";
   const date = new Date(`${deliveryDate}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - Number(customer.shippingOffsetDays || 0));
+  date.setUTCDate(date.getUTCDate() - Number(offsetDays || 0));
   return date.toISOString().slice(0, 10);
 }
 

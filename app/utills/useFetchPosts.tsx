@@ -119,7 +119,7 @@ export const useFetchPosts = () => {
           fetchAllRows((from, to) => supabase
             .from("v_process_transfer_history_with_master")
             .select(
-              `${STOCK_IN_HISTORY_SELECT_COLUMNS},movement_type,before_from_quantity,after_from_quantity,correction_quantity`,
+              `${STOCK_IN_HISTORY_SELECT_COLUMNS},movement_type,reason,before_from_quantity,after_from_quantity,correction_quantity`,
             ).order("id").range(from, to)),
           fetchAllRows((from, to) => supabase.from("product_processes")
             .select("id,process_master(process_id,name,outsourcing)").order("id").range(from, to)),
@@ -203,6 +203,7 @@ export const useFetchPosts = () => {
 
         const resultDates = new Map((productionResult.data || []).map(row => [String(row.id), String(row.date || "").slice(0, 10)]));
         const quantityAdjustmentByPost = new Map<string, number>();
+        const completedMeasurementPosts = new Set<string>();
         const transferDateProgressMap = new Map<
           string,
           ReturnType<typeof createEmptyProcessProgress>
@@ -212,6 +213,9 @@ export const useFetchPosts = () => {
           if (!postId) continue;
 
           const movementType = String(row.movement_type || "");
+          if (!row.to_order_process_id && row.reason === "進捗管理から計量・梱包完了") {
+            completedMeasurementPosts.add(postId);
+          }
           const transferDate = resultDates.get(String(row.source_result_id || "")) || "";
           const toLogKey = getProcessLogKey(
             String(row.to_process_name || ""),
@@ -407,6 +411,7 @@ export const useFetchPosts = () => {
             allocatedAmount,
             stockDifferenceAmount,
             quantityAdjustmentAmount,
+            measurementCompletionRecorded: completedMeasurementPosts.has(row.id),
             lotProcessBalances: [
               ...(lotBalancesByPost.get(row.id) || []),
             ],
