@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import MasterImport from "@/app/components/MasterImport";
 import Numpad from "@/app/components/Numpad/Numpad";
 import supabase from "@/lib/supabase";
 import { CustomerMaster, MaterialMaster, ProductMaster } from "@/app/type";
@@ -106,10 +108,10 @@ export default function ProductMasterPage() {
   const [numpadTarget, setNumpadTarget] = useState<NumpadTarget>(null);
 
   const fetchItems = async () => {
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows((from, to) => supabase
       .from("v_product_master_with_customer")
       .select(PRODUCT_SELECT_COLUMNS)
-      .order("product_code", { ascending: true });
+      .order("product_code", { ascending: true }).order("id").range(from, to));
 
     if (error) {
       setMessage("製品マスタの取得に失敗しました");
@@ -122,18 +124,18 @@ export default function ProductMasterPage() {
   useEffect(() => {
     const loadItems = async () => {
       const [productResult, customerResult, materialResult] = await Promise.all([
-        supabase
+        fetchAllRows((from, to) => supabase
           .from("v_product_master_with_customer")
           .select(PRODUCT_SELECT_COLUMNS)
-          .order("product_code", { ascending: true }),
-        supabase
+          .order("product_code", { ascending: true }).order("id").range(from, to)),
+        fetchAllRows((from, to) => supabase
           .from("customer_master")
           .select(CUSTOMER_SELECT_COLUMNS)
-          .order("customer_name", { ascending: true }),
-        supabase
+          .order("customer_name", { ascending: true }).order("id").range(from, to)),
+        fetchAllRows((from, to) => supabase
           .from("material_master")
           .select(MATERIAL_SELECT_COLUMNS)
-          .order("material_code", { ascending: true }),
+          .order("material_code", { ascending: true }).order("id").range(from, to)),
       ]);
 
       if (productResult.error) {
@@ -241,7 +243,7 @@ export default function ProductMasterPage() {
         !materials.some((material) => material.materialCode === currentValue) && (
           <option value={currentValue}>{currentValue}</option>
         )}
-      {materials.map((material) => (
+      {materials.filter(material => material.materialCode).map((material) => (
         <option key={material.id} value={material.materialCode}>
           {materialLabel(material)}
         </option>
@@ -251,7 +253,7 @@ export default function ProductMasterPage() {
 
   const getMaterialCapacityText = (item: ProductMaster) => {
     const unitWeight = Number(item.unitWeight || 0);
-    if (!Number.isFinite(unitWeight) || unitWeight <= 0) return "-";
+    if (!item.standard || !Number.isFinite(unitWeight) || unitWeight <= 0) return "-";
 
     const material = materials.find(
       (materialItem) => materialItem.materialCode === item.standard,
@@ -290,6 +292,7 @@ export default function ProductMasterPage() {
         </Link>
         <h1 className={styles.title}>製品マスタ</h1>
       </div>
+      <MasterImport kind="product" customers={customers} onRegistered={fetchItems} />
 
       <div className={styles.formCard}>
         <div className={styles.formGrid}>

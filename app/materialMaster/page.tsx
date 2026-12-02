@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import MasterImport from "@/app/components/MasterImport";
 import Numpad from "@/app/components/Numpad/Numpad";
 import supabase from "@/lib/supabase";
 import { MaterialMaster } from "@/app/type";
@@ -54,10 +56,10 @@ export default function MaterialMasterPage() {
         : "";
 
   const fetchItems = async () => {
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows((from, to) => supabase
       .from("material_master")
       .select(MATERIAL_SELECT_COLUMNS)
-      .order("material_code", { ascending: true });
+      .order("material_code", { ascending: true }).order("id").range(from, to));
 
     if (error) {
       alert("材料マスタの取得に失敗しました");
@@ -112,7 +114,7 @@ export default function MaterialMasterPage() {
     const { error } = await supabase
       .from("material_master")
       .update({
-        material_code: item.materialCode,
+        material_code: item.materialCode.trim() || null,
         material_number: item.materialNumber,
         material_name: item.materialName,
         size: item.size,
@@ -160,6 +162,7 @@ export default function MaterialMasterPage() {
         </Link>
         <h1 className={styles.title}>材料マスタ</h1>
       </div>
+      <MasterImport kind="material" onRegistered={fetchItems} />
 
       <div className={styles.formCard}>
         <div className={styles.formGrid}>

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { fetchAllRows } from "@/lib/fetchAllRows";
+import MasterImport from "@/app/components/MasterImport";
 import supabase from "@/lib/supabase";
 import { CustomerMaster } from "@/app/type";
 import styles from "../masterCommon.module.css";
@@ -25,10 +27,10 @@ export default function CustomerMasterPage() {
   const fetchItems = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
+      const { data, error } = await fetchAllRows((from, to) => supabase
         .from("customer_master")
         .select(CUSTOMER_SELECT_COLUMNS)
-        .order("customer_name", { ascending: true });
+        .order("customer_name", { ascending: true }).order("id").range(from, to));
       if (error) throw error;
       setItems(
         (data || []).map((row) => ({
@@ -52,12 +54,12 @@ export default function CustomerMasterPage() {
       try {
         setLoading(true);
 
-        const { data, error } = await supabase
+        const { data, error } = await fetchAllRows((from, to) => supabase
           .from("customer_master")
           .select(CUSTOMER_SELECT_COLUMNS)
           .order("customer_name", {
             ascending: true,
-          });
+          }).order("id").range(from, to));
 
         if (error) {
           throw error;
@@ -144,6 +146,7 @@ export default function CustomerMasterPage() {
         </Link>
         <h1 className={styles.title}>得意先マスタ</h1>
       </div>
+      <MasterImport kind="customer" onRegistered={fetchItems} />
 
       <div className={styles.formCard}>
         <div className={styles.formGrid}>

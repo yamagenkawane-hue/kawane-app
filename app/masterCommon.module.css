@@ -63,6 +63,12 @@
   cursor: not-allowed;
 }
 
+.importFileName {
+  align-self: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .title {
   color: #111827;
   font-size: 34px;
@@ -88,6 +94,41 @@
 .formCard {
   margin-bottom: 24px;
 }
+
+.importPanel {
+  margin-bottom: 24px;
+}
+
+.importToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: #1d4ed8;
+  color: white;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+
+.importToggle::-webkit-details-marker { display: none; }
+.importToggle:hover { background: #1e40af; }
+.importToggle:focus-visible { outline: 3px solid #172554; outline-offset: 3px; }
+.importToggle::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.importPanel[open] > .importToggle::after { transform: rotate(225deg); }
+.closeLabel, .importPanel[open] .openLabel { display: none; }
+.importPanel[open] .closeLabel { display: inline; }
 
 .formGrid {
   display: grid;
