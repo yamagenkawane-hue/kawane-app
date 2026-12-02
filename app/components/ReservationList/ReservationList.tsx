@@ -72,7 +72,7 @@ const renderRows = (
 const hasLotActionButtons = (balance: LotProcessBalance) =>
   !balance.isCompleted &&
   !balance.isHistoryOnly &&
-  (isOutsourceProcess(balance) || getProcessKind(balance) !== "manufacturing") &&
+  (isOutsourceProcess(balance) || getProcessKind(balance) !== "manufacturing" || (balance.manufacturingPass ?? 0) >= 2) &&
   balance.quantity > 0;
 
 const hasLotDetailLines = (balance: LotProcessBalance) =>
@@ -104,6 +104,7 @@ const renderProcessLot = (
 ) => (
   <span className={styles.lotLabel}>
     <span>{balance.lotNo || "-"}</span>
+    {(balance.manufacturingPass ?? 0) >= 2 && <span>製造（{balance.manufacturingPass}回目）</span>}
     {balance.materialLotNo && (
       <span className={styles.materialLotLabel}>
         材料: {balance.materialLotNo}
@@ -224,7 +225,6 @@ const ReservationList: React.FC<ReservationRowProps> = ({
           </td>
         </>
       )}
-      <td className={styles.orderAmountCell}>{formatAmount(post.orderAmount)}</td>
       <td className={styles.deliveryCell}>
         <Link
           className={`${styles.deliveryLink} ${deliveryClass}`}
@@ -233,6 +233,7 @@ const ReservationList: React.FC<ReservationRowProps> = ({
           {post.deliveryDate || "-"}
         </Link>
       </td>
+      <td className={styles.orderAmountCell}>{formatAmount(post.orderAmount)}</td>
 
       {processGroups.map((group) => {
         const groupBalances = getGroupBalances(balances, group);
@@ -242,7 +243,7 @@ const ReservationList: React.FC<ReservationRowProps> = ({
         return (
           <React.Fragment key={group.label}>
             <td className={cellClassMap[group.label]}>
-              {(groupBalances.length > 0 || group.label !== "measurement" || !post.measurementCompletionRecorded) && renderRows(
+              {renderRows(
                 groupBalances.map((balance) =>
                   renderProcessLot(
                     balance,
@@ -254,9 +255,6 @@ const ReservationList: React.FC<ReservationRowProps> = ({
                 styles.logRow,
                 "-",
                 getGroupRowClassName,
-              )}
-              {group.label === "measurement" && post.measurementCompletionRecorded && (
-                <Link className={styles.shippingButton} href="/shipping">出荷</Link>
               )}
             </td>
             <td className={amountClassMap[group.label]}>
@@ -275,6 +273,9 @@ const ReservationList: React.FC<ReservationRowProps> = ({
         <>
           <td className={styles.stockCell} rowSpan={progressTotalsRowSpan}>
             <Link href="/shipping">{formatAmount(displayInventoryAmount)}</Link>
+            {(progressGroupSummary?.hasMeasurementCompletion ?? post.measurementCompletionRecorded) && (
+              <Link className={styles.shippingButton} href="/shipping">出荷</Link>
+            )}
           </td>
           <td className={styles.totalCell} rowSpan={progressTotalsRowSpan}>
             {formatAmount(displayTotalInProcessAmount)}

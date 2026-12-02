@@ -48,6 +48,7 @@ const buildProgressGroupSummaryMap = (rows: Post[]) => {
   rows.forEach((post) => {
     const groupKey = getProgressGroupKey(post);
     const current = summaryMap.get(groupKey) || {
+      hasMeasurementCompletion: false,
       totalInProcessAmount: 0,
       orderAmount: 0,
       inventoryAmount: 0,
@@ -62,6 +63,7 @@ const buildProgressGroupSummaryMap = (rows: Post[]) => {
     ];
 
     summaryMap.set(groupKey, {
+      hasMeasurementCompletion: current.hasMeasurementCompletion || Boolean(post.measurementCompletionRecorded),
       totalInProcessAmount:
         current.totalInProcessAmount + getTotalInProcessAmount(post),
       orderAmount: current.orderAmount + Math.max(0, Number(post.orderAmount || 0) - Number(post.shippedAmount || 0)),
@@ -85,6 +87,7 @@ const buildProgressGroupSummaryMap = (rows: Post[]) => {
         totalInProcessAmount: summary.totalInProcessAmount + summary.inventoryAmount,
         orderAmount: summary.orderAmount,
         inventoryAmount: summary.inventoryAmount,
+        hasMeasurementCompletion: summary.hasMeasurementCompletion,
         allocatedAmount: summary.allocatedAmount,
         quantityAdjustmentAmount: summary.quantityAdjustmentAmount,
         processProgress: getWeightedProcessProgress(

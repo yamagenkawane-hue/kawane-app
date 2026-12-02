@@ -89,7 +89,7 @@ check(inserts.length, 1); check(inserts[0].payload.customer_id, 'b'); check(inse
 check(inserts[0].payload.product_code, 'B-001'); check(inserts[0].payload.order_no, 'ORDER-NEW');
 check(inserts[0].payload.planned_start_date, '2026-12-03');
 check(Object.hasOwn(inserts[0].payload, 'lot_no'), false); check(inserts[0].payload.completion_scheduled_date, '2026-12-05');
-check(calls[0].name, 'create_order_processes_for_post'); check(values[3], ''); check(values[4], ''); check(values[5], '');
+check(calls[0].name, 'ensure_order_route'); check(values[3], ''); check(values[4], ''); check(values[5], '');
 // Invalid planned dates cannot reach the DB, and blank dates are persisted as NULL.
 values[2] = 'SECOND'; values[3] = '2026-12-20'; values[4] = 'a'; values[5] = 'a1'; values[6] = '100'; values[7] = '2026-12-10';
 tree = renderCreate(); await nodes(tree).find((node) => node.type === 'form').props.onSubmit({ preventDefault() {} }); check(inserts.length, 1);

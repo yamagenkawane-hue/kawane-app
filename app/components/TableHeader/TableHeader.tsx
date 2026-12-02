@@ -3,9 +3,29 @@ import React from "react";
 import styles from "./page.module.css";
 
 const TableHeader = () => {
+  const topRow = React.useRef<HTMLTableRowElement>(null);
+  React.useLayoutEffect(() => {
+    const row = topRow.current;
+    const table = row?.closest("table");
+    if (!row || !table) return;
+    const columns = Array.from(row.cells).slice(0, 4);
+    const offsets = ["--customer-left", "--product-left", "--delivery-left", "--order-amount-left"];
+    const updateOffsets = () => {
+      let left = 0;
+      columns.forEach((column, index) => {
+        left += column.getBoundingClientRect().width;
+        table.style.setProperty(offsets[index], `${left}px`);
+      });
+    };
+    updateOffsets();
+    const observer = new ResizeObserver(updateOffsets);
+    columns.forEach(column => observer.observe(column));
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <thead>
-      <tr className={styles.headerTop}>
+      <tr ref={topRow} className={styles.headerTop}>
         <th rowSpan={2} className={styles.orderHeader}>
           注番
         </th>
@@ -18,12 +38,12 @@ const TableHeader = () => {
           製品名
         </th>
 
-        <th rowSpan={2} className={styles.orderAmountHeader}>
-          受注数量
-        </th>
-
         <th rowSpan={2} className={styles.deliveryHeader}>
           納期
+        </th>
+
+        <th rowSpan={2} className={styles.orderAmountHeader}>
+          受注数量
         </th>
 
         <th colSpan={2} className={styles.processHeader}>

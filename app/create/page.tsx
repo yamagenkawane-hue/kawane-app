@@ -1,4 +1,5 @@
 "use client";
+import { ensureOrderRoute } from "@/lib/ensureOrderRoute";
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
@@ -99,15 +100,14 @@ const Create = () => {
         remark, status: "未着手", delete: false, created_at: now, updated_at: now,
       }).select("id").single();
       if (error) throw error;
-      if (insertedPost?.id) {
-        const { error: processError } = await supabase.rpc("create_order_processes_for_post", { p_post_id: insertedPost.id });
-        if (processError) {
-          console.error(processError);
-          alert("受注は登録しましたが、工程予定の自動作成に失敗しました。受注別工程管理で確認してください。");
-          return;
-        }
+      let message = "受注を登録しました";
+      try {
+        if (insertedPost?.id) await ensureOrderRoute(supabase, insertedPost.id);
+      } catch (processError) {
+        console.error(processError);
+        message = "受注は登録済みです。工程予定を作成できませんでした。再登録は不要です。製造実績登録画面で対象の注番を開いてください。";
       }
-      alert("受注を登録しました");
+      alert(message);
       setOrderNo(""); setPlannedStartDate(""); setCustomerId(""); setProductId("");
       setOrderAmount(""); setDeliveryDate(""); setRemark("");
     } catch (error) {
@@ -153,10 +153,9 @@ const Create = () => {
         </div>
 
         <div className={styles.formGroup}>
-          <label htmlFor="planned-start-date">開始予定日</label>
-          <input id="planned-start-date" type="date" value={plannedStartDate}
-            max={completionScheduledDate || deliveryDate || undefined}
-            onChange={(e) => setPlannedStartDate(e.target.value)} disabled={saving} />
+          <label htmlFor="delivery-date">納期</label>
+          <input id="delivery-date" type="date" value={deliveryDate}
+            onChange={(e) => setDeliveryDate(e.target.value)} required />
         </div>
         <div className={styles.formGroup}>
           <label htmlFor="customer-id">得意先名</label>
@@ -194,6 +193,13 @@ const Create = () => {
           />
         </div>
 
+        <div className={styles.formGroup}>
+          <label htmlFor="planned-start-date">開始予定日</label>
+          <input id="planned-start-date" type="date" value={plannedStartDate}
+            max={completionScheduledDate || deliveryDate || undefined}
+            onChange={(e) => setPlannedStartDate(e.target.value)} disabled={saving} />
+        </div>
+
         {/* 完了予定日 */}
         <div className={styles.formGroup}>
           <label>完了予定日</label>
@@ -201,17 +207,6 @@ const Create = () => {
             type="date"
             value={completionScheduledDate}
             readOnly
-            required
-          />
-        </div>
-
-        {/* 納期 */}
-        <div className={styles.formGroup}>
-          <label>納期</label>
-          <input
-            type="date"
-            value={deliveryDate}
-            onChange={(e) => setDeliveryDate(e.target.value)}
             required
           />
         </div>

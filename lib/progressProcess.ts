@@ -67,16 +67,20 @@ export function buildProcessDisplayMap(
   const masters = new Map(productProcesses.map(row => [row.id, firstRecord(row.process_master)]));
   const grouped = new Map<string, OrderProcess[]>();
   for (const process of processes) grouped.set(process.post_id, [...(grouped.get(process.post_id) || []), process]);
-  const result = new Map<string, Pick<LotProcessBalance, "processKind" | "isOutsource" | "processPosition" | "processCount">>();
+  const result = new Map<string, Pick<LotProcessBalance, "processKind" | "isOutsource" | "processPosition" | "processCount" | "manufacturingPass">>();
   const knownKinds: ProcessKind[] = ["manufacturing", "cleaning", "inspection", "measurement", "packaging"];
   for (const rows of grouped.values()) {
     rows.sort((a, b) => a.process_order - b.process_order || a.id.localeCompare(b.id));
+    let manufacturingPass = 0;
     rows.forEach((row, index) => {
       const master = masters.get(row.product_process_id || "") || {};
       const masterKind = String(master.process_id || "") as ProcessKind;
+      const processKind = knownKinds.includes(masterKind) ? masterKind
+        : getProcessKind({ processName: String(master.name || row.process_name) });
+      if (processKind === "manufacturing") manufacturingPass++;
       result.set(row.id, {
-        processKind: knownKinds.includes(masterKind) ? masterKind
-          : getProcessKind({ processName: String(master.name || row.process_name) }),
+        processKind,
+        manufacturingPass: processKind === "manufacturing" ? manufacturingPass : undefined,
         isOutsource: Boolean(row.subcontractor_id) || master.outsourcing === true || /外注|メッキ/.test(row.process_name),
         processPosition: index + 1,
         processCount: rows.length,

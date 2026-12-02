@@ -72,7 +72,9 @@
 
 .orderNoCell,
 .customerCell,
-.groupedProductCell {
+.groupedProductCell,
+.deliveryCell,
+.orderAmountCell {
   background: #fff;
   box-shadow: 1px 0 0 #999;
   position: sticky;
@@ -107,20 +109,21 @@
 }
 
 .customerCell {
-  left: 140px;
+  left: var(--customer-left, 140px);
   min-width: 180px;
   width: 180px;
   z-index: 21;
 }
 
 .groupedProductCell {
-  left: 320px;
+  left: var(--product-left, 320px);
   min-width: 190px;
   width: 190px;
   z-index: 21;
 }
 
 .orderAmountCell {
+  left: var(--order-amount-left, 630px);
   background: #fff;
   font-size: 18px !important;
   line-height: 1.35;
@@ -130,6 +133,7 @@
 }
 
 .deliveryCell {
+  left: var(--delivery-left, 510px);
   min-width: 120px;
   width: 120px;
 }
@@ -1056,7 +1060,7 @@
 .averageRow.actionLogRow {
   min-height: 170px;
 }
-.measurementCell .shippingButton {
+.stockCell .shippingButton {
   display: block;
   width: fit-content;
   margin: 4px auto;

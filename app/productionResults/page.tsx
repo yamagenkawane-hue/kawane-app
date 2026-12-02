@@ -1,12 +1,12 @@
 "use client";
+import { ensureOrderRoute } from "@/lib/ensureOrderRoute";
 import { authFetch } from "@/lib/auth/client";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { manufacturingPostId, productionResultErrorComment } from "@/lib/manufacturingIdentity";
-import { orderProcessesHref } from "@/lib/orderProcessNavigation";
 import Numpad from "@/app/components/Numpad/Numpad";
 import supabase from "@/lib/supabase";
 import {
@@ -137,9 +137,6 @@ const filterSchedulesByActivePosts = (
 
 function ProductionResultsContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const requestedOrderNo = searchParams?.get("orderNo") || "";
-  const requestedPostId = searchParams?.get("postId") || "";
   const [schedules, setSchedules] = useState<ProductionSchedule[]>([]);
   const [orderProcesses, setOrderProcesses] = useState<OrderProcess[]>([]);
   const [posts, setPosts] = useState<PostData[]>([]);
@@ -247,11 +244,7 @@ function ProductionResultsContent() {
       );
       if (existingProcesses.length > 0) return;
 
-      const { error } = await supabase.rpc("create_order_processes_for_post", {
-        p_post_id: postId,
-      });
-
-      if (error) throw error;
+      await ensureOrderRoute(supabase, postId);
 
       await fetchOrderProcesses();
     },
@@ -471,9 +464,6 @@ function ProductionResultsContent() {
       <div className={styles.headerArea}>
         <Link href="/reservation" className={styles.backButton}>
           ← 進捗管理へ戻る
-        </Link>
-        <Link href={orderProcessesHref(selectedPostId || (!selectedSchedule ? requestedPostId : ""), selectedSchedule ? selectedSchedule.orderNo || "" : requestedOrderNo)} className={styles.backButton}>
-          受注別工程管理
         </Link>
         <h1 className={styles.title}>製造実績登録</h1>
       </div>

@@ -56,14 +56,14 @@
 
 /* 製品名 */
 .productHeader {
-  left: 320px;
+  left: var(--product-left, 320px);
   min-width: 190px;
   width: 190px;
 }
 
 /* 得意先 */
 .customerHeader {
-  left: 140px;
+  left: var(--customer-left, 140px);
   min-width: 180px;
   width: 180px;
 }
@@ -88,6 +88,7 @@
 
 /* 納期 */
 .deliveryHeader {
+  left: var(--delivery-left, 510px);
   min-width: 120px;
   width: 120px;
 }
@@ -145,7 +146,9 @@
 
 .headerTop .orderHeader,
 .headerTop .customerHeader,
-.headerTop .productHeader {
+.headerTop .productHeader,
+.headerTop .deliveryHeader,
+.headerTop .orderAmountHeader {
   z-index: 50;
 }
 
@@ -176,6 +179,7 @@
 }
 
 .orderAmountHeader {
+  left: var(--order-amount-left, 630px);
   min-width: 130px;
   width: 130px;
 }

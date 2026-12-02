@@ -87,6 +87,18 @@ const CustomerMasterPage=load("app/customerMaster/page.tsx",{"@/lib/supabase":{_
 const customerForm=renderToStaticMarkup(React.createElement(CustomerMasterPage));
 check(customerForm.includes(">ふりがな<"),true);
 const Row=load("app/components/ReservationList/ReservationList.tsx").default;
+const {buildProcessDisplayMap}=load("lib/progressProcess.ts");
+const route=["製造","洗浄","製造","洗浄","検査","梱包"].map((process_name,index)=>({
+  id:String(index+1),post_id:"one",process_name,process_order:index+1,
+}));
+const display=buildProcessDisplayMap(route,[]);
+for (const [step, canAdvance] of [["1",false],["2",true],["3",true],["4",true]]) {
+  const html=renderToStaticMarkup(React.createElement(Row,{post:{...base,id:"one",lotProcessBalances:[
+    {...balance,orderProcessId:step,...display.get(step)},
+  ]},handleDelete:()=>{},handleTransferLot:async()=>{}}));
+  check(html.includes(">次工程へ移動<"),canAdvance);
+  check(html.includes("製造（2回目）"),step==="3");
+}
 const row=renderToStaticMarkup(React.createElement(Row,{post:{...base,id:"one",lotProcessBalances:[
   balance,{...balance,id:"history",lotNo:"MOVED-AWAY",isHistoryOnly:true},
   {...balance,id:"empty",lotNo:"ZERO-BALANCE",quantity:0},

@@ -49,6 +49,12 @@ const masterMenus = [
     icon: <Settings2 size={34} />,
   },
   {
+    title: "受注別工程管理（個別設定）",
+    text: "対象の注番を選び、未着手の工程を変更",
+    href: "/orderProcesses",
+    icon: <Settings2 size={34} />,
+  },
+  {
     title: "材料マスタ",
     text: "製造で使用する材料情報を管理",
     href: "/materialMaster",

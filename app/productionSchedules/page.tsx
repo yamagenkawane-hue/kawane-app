@@ -16,10 +16,8 @@ const emptyForm = {
   customerName: "",
   productName: "",
   pressNumber: "",
-  plannedStartDate: "",
-  planAmount: 0,
-  pressCompletedAmount: 0,
-  pressCompletedDate: "",
+  deliveryDate: "",
+  completionScheduledDate: "",
 };
 
 const DEPARTMENTS = ["製造G", "品質管理G", "梱包出荷G"] as const;
@@ -31,7 +29,8 @@ type ScheduleSearch = {
   customerName: string;
   productName: string;
   pressNumber: string;
-  plannedStartDate: string;
+  deliveryDate: string;
+  completionScheduledDate: string;
 };
 
 type DailySchedulePost = PostData & {
@@ -65,10 +64,6 @@ type CompletedPostSummary = {
   deliveryDate: string;
   plannedStartDate: string;
 };
-
-type NumpadTarget =
-  | { kind: "form"; field: "planAmount" | "pressCompletedAmount" }
-  | { kind: "all"; id: string; field: "planAmount" };
 
 type AllDepartmentEdit = {
   planAmount?: string;
@@ -221,7 +216,10 @@ const matchesSearch = (
     customerName?: string;
     productName?: string;
     pressNumber?: string;
-    plannedStartDate?: string;
+    deliveryDate: string;
+    manufacturingScheduleDate: string;
+    qualityScheduleDate: string;
+    shippingScheduleDate: string;
   },
   search: ScheduleSearch,
 ) =>
@@ -232,7 +230,9 @@ const matchesSearch = (
     normalizeText(row.productName).includes(normalizeText(search.productName))) &&
   (!search.pressNumber ||
     normalizeText(row.pressNumber).includes(normalizeText(search.pressNumber))) &&
-  (!search.plannedStartDate || row.plannedStartDate === search.plannedStartDate);
+  (!search.deliveryDate || row.deliveryDate === search.deliveryDate) &&
+  (!search.completionScheduledDate ||
+    [row.manufacturingScheduleDate, row.qualityScheduleDate, row.shippingScheduleDate].includes(search.completionScheduledDate));
 
 export default function ProductionSchedulesPage() {
   const [schedules, setSchedules] = useState<ProductionSchedule[]>([]);
@@ -248,10 +248,11 @@ export default function ProductionSchedulesPage() {
     customerName: "",
     productName: "",
     pressNumber: "",
-    plannedStartDate: "",
+    deliveryDate: "",
+    completionScheduledDate: "",
   });
   const [loading, setLoading] = useState(false);
-  const [numpadTarget, setNumpadTarget] = useState<NumpadTarget | null>(null);
+  const [numpadRowId, setNumpadRowId] = useState<string | null>(null);
   const [dateEdit, setDateEdit] = useState<{key: string; value: string} | null>(null);
   const [editingRow, setEditingRow] = useState<EditingRow>(null);
   const [allDepartmentEdits, setAllDepartmentEdits] = useState<
@@ -419,21 +420,12 @@ export default function ProductionSchedulesPage() {
   }, []);
 
   const handleNumpadChange = (value: string) => {
-    if (!numpadTarget) return;
-    const numericValue = Number(value || 0);
-
-    if (numpadTarget.kind === "form") {
-      setForm((prev) => ({ ...prev, [numpadTarget.field]: numericValue }));
-      return;
-    }
-
-    handleAllDepartmentChange(numpadTarget.id, "planAmount", value);
+    if (numpadRowId) handleAllDepartmentChange(numpadRowId, "planAmount", value);
   };
 
   const currentNumpadValue = () => {
-    if (!numpadTarget) return "";
-    if (numpadTarget.kind === "form") return String(form[numpadTarget.field] || "");
-    return allDepartmentEdits[numpadTarget.id]?.planAmount ?? String(allDepartmentRows.find(row => row.id === numpadTarget.id)?.planAmount ?? 0);
+    if (!numpadRowId) return "";
+    return allDepartmentEdits[numpadRowId]?.planAmount ?? String(allDepartmentRows.find(row => row.id === numpadRowId)?.planAmount ?? 0);
   };
 
   const handleAllDepartmentChange = (
@@ -636,42 +628,16 @@ export default function ProductionSchedulesPage() {
             value={form.pressNumber}
             onChange={(e) => setForm({ ...form, pressNumber: e.target.value })}
           />
-          <input
-            className={styles.input}
-            type="date"
-            aria-label="開始予定日で検索"
-            title="開始予定日で検索"
-            value={form.plannedStartDate}
-            onChange={(e) => setForm({ ...form, plannedStartDate: e.target.value })}
-          />
-          <input
-            className={styles.input}
-            inputMode="numeric"
-            placeholder="数量"
-            value={form.planAmount || ""}
-            onFocus={() => setNumpadTarget({ kind: "form", field: "planAmount" })}
-            onChange={(e) => setForm({ ...form, planAmount: Number(e.target.value) })}
-          />
-          <input
-            className={styles.input}
-            inputMode="numeric"
-            placeholder="プレス完了数"
-            value={form.pressCompletedAmount || ""}
-            onFocus={() =>
-              setNumpadTarget({ kind: "form", field: "pressCompletedAmount" })
-            }
-            onChange={(e) =>
-              setForm({ ...form, pressCompletedAmount: Number(e.target.value) })
-            }
-          />
-          <input
-            className={styles.input}
-            type="date"
-            value={form.pressCompletedDate}
-            onChange={(e) =>
-              setForm({ ...form, pressCompletedDate: e.target.value })
-            }
-          />
+          <label className={styles.searchDateLabel}>
+            納期
+            <input className={styles.input} type="date" value={form.deliveryDate}
+              onChange={e => setForm({ ...form, deliveryDate: e.target.value })} />
+          </label>
+          <label className={styles.searchDateLabel}>
+            完了予定日
+            <input className={styles.input} type="date" value={form.completionScheduledDate}
+              onChange={e => setForm({ ...form, completionScheduledDate: e.target.value })} />
+          </label>
         </div>
         <button
           className={styles.addButton}
@@ -681,7 +647,8 @@ export default function ProductionSchedulesPage() {
               customerName: form.customerName,
               productName: form.productName,
               pressNumber: form.pressNumber,
-              plannedStartDate: form.plannedStartDate,
+              deliveryDate: form.deliveryDate,
+              completionScheduledDate: form.completionScheduledDate,
             })
           }
         >
@@ -713,7 +680,7 @@ export default function ProductionSchedulesPage() {
               <th>注番</th>
               <th>取引先名</th>
               <th>製品名</th>
-              <th>開始予定日</th>
+              <th>{selectedDepartment === "全て" ? "納期" : "開始予定日"}</th>
               <th>数量</th>
               {showManufacturingColumns && (
                 <>
@@ -722,6 +689,7 @@ export default function ProductionSchedulesPage() {
                 </>
               )}
               <th>完了数</th>
+              {selectedDepartment === "全て" && <th>開始予定日</th>}
               <th className={selectedDepartment === "全て" ? styles.multiLineHeader : undefined}>
                 {selectedDepartment === "全て" ? (
                   <>
@@ -742,7 +710,7 @@ export default function ProductionSchedulesPage() {
                   </th>
                 </>
               )}
-              <th>納期</th>
+              {selectedDepartment !== "全て" && <th>納期</th>}
               <th>操作</th>
             </tr>
           </thead>
@@ -816,16 +784,17 @@ export default function ProductionSchedulesPage() {
                     <td>{renderCellText(row.orderNo)}</td>
                     <td>{renderCellText(row.customerName)}</td>
                     <td>{renderCellText(row.productName)}</td>
-                    <td>{renderCellText(row.plannedStartDate)}</td>
+                    <td>{renderCellText(row.deliveryDate)}</td>
                     <td>{renderCellText(row.orderAmount)}</td>
                     <td>{editing ? (
                       <input className={`${styles.tableInput} ${styles.numberInput}`} inputMode="numeric"
                         aria-label={`${row.orderNo}の計画数`} value={edit.planAmount ?? String(row.planAmount ?? 0)}
-                        onFocus={() => setNumpadTarget({kind:"all",id:row.id,field:"planAmount"})}
+                        onFocus={() => setNumpadRowId(row.id)}
                         onChange={e => handleAllDepartmentChange(row.id,"planAmount",e.target.value)} />
                     ) : renderCellText(row.planAmount ?? 0)}</td>
                     <td>{renderCellText(row.pressNumber || "-")}</td>
                     <td>{renderCellText("-")}</td>
+                    <td>{renderCellText(row.plannedStartDate)}</td>
                     <td>
                       {editing ? (
                         <input
@@ -877,7 +846,6 @@ export default function ProductionSchedulesPage() {
                         renderCellText(row.shippingScheduleDate)
                       )}
                     </td>
-                    <td>{renderCellText(row.deliveryDate)}</td>
                     <td className={styles.actionArea}>
                       {editing ? (
                         <>
@@ -930,10 +898,10 @@ export default function ProductionSchedulesPage() {
       </div>
 
       <Numpad
-        open={numpadTarget !== null}
+        open={numpadRowId !== null}
         value={currentNumpadValue()}
         onChange={handleNumpadChange}
-        onClose={() => setNumpadTarget(null)}
+        onClose={() => setNumpadRowId(null)}
       />
     </div>
   );

@@ -37,6 +37,7 @@ export type LotProcessBalance = {
   processKind?: "manufacturing" | "cleaning" | "inspection" | "measurement" | "packaging" | "other";
   isOutsource?: boolean;
   processPosition?: number;
+  manufacturingPass?: number;
   processCount?: number;
   quantity: number;
   processDates?: string[];
@@ -117,6 +118,7 @@ export type SearchProps = {
 };
 
 export type ProgressGroupSummary = {
+  hasMeasurementCompletion: boolean;
   totalInProcessAmount: number;
   orderAmount: number;
   inventoryAmount: number;
