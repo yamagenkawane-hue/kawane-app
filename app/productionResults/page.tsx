@@ -1,5 +1,6 @@
 "use client";
 import FirstOutsourceForm from "./FirstOutsourceForm";
+import ReturnedManufacturingResults from "./ReturnedManufacturingResults";
 import { isOutsourceTransfer } from "@/lib/outsourceTransfer";
 import { ensureOrderRoute } from "@/lib/ensureOrderRoute";
 import { authFetch } from "@/lib/auth/client";
@@ -490,7 +491,8 @@ function ProductionResultsContent() {
     return "-";
   };
 
-  if (selectedOrderProcess && (externalMasters.has(selectedOrderProcess.productProcessId || "") ||
+  let returnedOutsourceContent = null;
+  if (selectedOrderProcess && selectedOrderProcess.postId === selectedPostId && (externalMasters.has(selectedOrderProcess.productProcessId || "") ||
     isOutsourceTransfer({ process_name: selectedOrderProcess.processName, subcontractor_id: selectedOrderProcess.subcontractorId }))) {
     const next = selectedScheduleOrderProcesses[1];
     const kind = masterKinds.get(next?.productProcessId || "");
@@ -498,7 +500,12 @@ function ProductionResultsContent() {
       !isOutsourceTransfer({process_name: next.processName, subcontractor_id: next.subcontractorId}) &&
       (["manufacturing","cleaning","inspection","measurement","packaging"].includes(kind || "")
         ? kind === "manufacturing" : /製造|プレス/.test(next.processName)));
-    return <FirstOutsourceForm key={selectedOrderProcess.id} process={selectedOrderProcess} manufacturingNext={manufacturingNext} />;
+    if (selectedOrderProcess.plannedAmount <= 0 || selectedOrderProcess.completedAmount < selectedOrderProcess.plannedAmount) {
+      return <FirstOutsourceForm key={selectedOrderProcess.id} process={selectedOrderProcess} manufacturingNext={manufacturingNext} />;
+    }
+    returnedOutsourceContent = manufacturingNext && next
+      ? <ReturnedManufacturingResults key={next.id} process={next} />
+      : <p className={styles.notice}>外注から全数量が戻りました。以降の工程は進捗管理で確認できます。</p>;
   }
   return (
     <div className={styles.container}>
@@ -542,7 +549,7 @@ function ProductionResultsContent() {
         </div>
       )}
 
-      <form className={styles.formCard} onSubmit={handleSubmit}>
+      {returnedOutsourceContent ?? <form className={styles.formCard} onSubmit={handleSubmit}>
         {selectedOrderProcess && (
           <>
             <label className={styles.fieldGroup}>
@@ -623,7 +630,7 @@ function ProductionResultsContent() {
         <button className={styles.submitButton} type="submit" disabled={loading || !selectedOrderProcess}>
           製造実績登録
         </button>
-      </form>
+      </form>}
 
       {loading && <div className={styles.loading}>読み込み中...</div>}
 

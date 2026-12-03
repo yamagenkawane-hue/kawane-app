@@ -1,6 +1,7 @@
 // Offline event/loader tests. React hooks, network and Supabase are controlled fixtures.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { createRequire } from 'node:module';
@@ -12,6 +13,7 @@ function load(file, mocks = {}, append = '') {
     if (name in mocks) return mocks[name];
     if (name.endsWith('.css')) return { __esModule: true, default: {} };
     if (name.startsWith('@/lib/') && name !== '@/lib/supabase') return load(`${name.slice(2)}.ts`, mocks);
+    if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name + '.ts'), mocks);
     return require(name);
   } };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8') + append, {
@@ -41,7 +43,7 @@ const a = '00000000-0000-0000-0000-000000000001', b = '00000000-0000-0000-0000-0
 const schedule = { id: 'schedule-b', postId: b, orderNo: 'B', productId: 'product-b', productName: '製品B', lotNo: 'SAME', customerName: '先B', planAmount: 100 };
 const process = { id: 'process-b', postId: b, processOrder: 1, plannedAmount: 100, completedAmount: 0 };
 const posts = [{ id: a, orderNo: 'A', productId: 'product-a', productName: '製品A', lotNo: 'SAME' }, { id: b, orderNo: 'B', productId: 'product-b', productName: '製品B', lotNo: 'SAME' }];
-const values = [[schedule], [process], posts, [], {}, schedule.id, process.id, 'SAME', '', '2026-10-20', 10, false, false, ''];
+const values = [new Set(), new Map(), [schedule], [process], posts, [], {}, schedule.id, process.id, 'SAME', '', '2026-10-20', 10, false, false, ''];
 const fixture = hooks(values), calls = [], writes = [];
 let fail = true;
 function query(table) {
@@ -55,6 +57,8 @@ const db = { from: query, rpc: async (name, args) => { calls.push({ name, args }
 const mocks = { react: fixture.react, '@/lib/supabase': { __esModule: true, default: db },
   '@/lib/auth/client': { authFetch: async () => ({ ok: true, json: async () => [] }) },
   'next/navigation': { useRouter: () => ({ push() {} }), useSearchParams: () => new URLSearchParams() },
+  './FirstOutsourceForm': { __esModule: true, default: 'OutsourceForm' },
+  './ReturnedManufacturingResults': { __esModule: true, default: 'ReturnedManufacturing' },
   '@/app/components/Numpad/Numpad': { __esModule: true, default: () => null },
 };
 const { ProductionResultsContent } = load('app/productionResults/page.tsx', mocks, '\nexport { ProductionResultsContent };');
@@ -70,14 +74,22 @@ check(calls.length, 1); check(calls[0].args.p_order_process_id, 'process-b');
 check(calls[0].args.p_schedule_id, 'schedule-b'); check(calls[0].args.p_lot_no, 'SAME');
 const key = calls[0].args.p_idempotency_key;
 await submit(); check(calls[1].args.p_idempotency_key, key);
-values[10] = 11;
+values[12] = 11;
 await submit(); check(calls[2].args.p_idempotency_key !== key, true);
 fail = false;
 await submit(); check(calls[3].args.p_idempotency_key, calls[2].args.p_idempotency_key);
-check(writes.length, 0); check(values[10], '');
+check(writes.length, 0); check(values[12], '');
 // A stale first-process selection from another order must never be submitted.
-values[0] = [schedule]; values[1] = [{ ...process, postId: a }]; values[2] = posts; values[10] = 10;
+values[2] = [schedule]; values[3] = [{ ...process, postId: a }]; values[4] = posts; values[12] = 10;
 await submit(); check(calls.length, 4);
+for (const completedAmount of [0, 99, 100, 99]) {
+  values[3] = [{ ...process, processName: 'メッキ', completedAmount },
+    { ...process, id: 'manufacturing', processOrder: 2, processName: '製造' }];
+  fixture.reset();
+  const pageNodes = nodes(ProductionResultsContent());
+  check(pageNodes.some(node => node.type === 'OutsourceForm'), completedAmount < 100);
+  check(pageNodes.some(node => node.type === 'ReturnedManufacturing' && node.props.process.id === 'manufacturing'), completedAmount === 100);
+}
 
 // Invoke the actual lot-detail loader with deliberately overbroad mock data.
 const lot = { id: a, postId: a, lotNo: 'SAME,(PUNCTUATION)', productName: '製品A', customerName: '先A' };
