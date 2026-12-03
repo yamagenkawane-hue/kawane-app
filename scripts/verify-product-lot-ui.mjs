@@ -50,6 +50,7 @@ const fixture = hooks(values), calls = [], writes = [];
 let fail = true;
 function query(table) {
   const q = { select() { return q; }, order() { return q; }, range() { return q; }, is() { return q; }, in() { return q; }, limit() { return q; },
+    gt() { return q; },
     update() { writes.push(table); throw Error('Unexpected client-side schedule write'); },
     then(resolve, reject) { return Promise.resolve({ data: [], error: null }).then(resolve, reject); },
   };
@@ -99,7 +100,7 @@ for (const completedAmount of [0, 99, 100, 99]) {
     await submit();
     check(calls.at(-1).name,'register_returned_manufacturing_result');
     check(calls.at(-1).args.p_order_process_id,'manufacturing');
-    check(notices.at(-1).includes('10個を検査へ移動'),true);
+    check(notices.at(-1).includes('製造欄に10個登録'),true);
     check(navigations.at(-1),'/reservation');
   }
 }

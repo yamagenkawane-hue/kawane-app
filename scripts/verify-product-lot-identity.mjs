@@ -280,6 +280,28 @@ try {
   await reject(registerReturned(6,'EXCESS','M','too-many'),/数量/);
   check((await one("select sum(remaining)::int n from outsource_receipts where post_id=$1",[queued.post])).n,5);
   check((await one('select completed_amount from order_processes where id=$1',[queued.processes[1]])).completed_amount,70);
+  await db.exec(read('20261203120923_keep_returned_lots_in_manufacturing.sql'));
+  await registerReturned(55,'FORM-A','MAT-A','form-1'); // Retry across the upgrade.
+  const holding = await flow(a);
+  await one("update order_processes set planned_amount=500,process_name=case process_order when 1 then '外注' when 2 then '製造' else '検査' end where post_id=$1",[holding.post]);
+  const returnParts = (qty,key) => one("select receive_for_manufacturing($1,'2026-10-01',null,'2026-10-03',$2,$3)",[holding.processes[0],qty,uid(key)]);
+  const assign = (qty,lot,key) => one("select register_returned_manufacturing_result($1,$2,'2026-10-08',$3,$4,null,$5)",[holding.processes[1],holding.schedule,qty,lot,key]);
+  const held = async (index) => (await db.query("select l.lot_no,b.quantity from lot_process_balance b join lots l on l.id=b.lot_id where b.order_process_id=$1 and b.quantity>0 order by l.lot_no",[holding.processes[index]])).rows;
+  await returnParts(300,740);
+  check(await held(1),[]);
+  await assign(250,'SPLIT-A','assign-a');
+  await assign(250,'SPLIT-A','assign-a');
+  await reject(assign(200,'SPLIT-A','assign-a'),/異なる/);
+  await reject(assign(51,'SPLIT-B','too-many-new'),/数量/);
+  await returnParts(200,741);
+  await assign(250,'SPLIT-B','assign-b');
+  check(await held(1),[{lot_no:'SPLIT-A',quantity:250},{lot_no:'SPLIT-B',quantity:250}]);
+  check(await held(2),[]);
+  check((await one('select completed_amount from order_processes where id=$1',[holding.processes[1]])).completed_amount,0);
+  const splitLot = await one("select id from lots where post_id=$1 and lot_no='SPLIT-A'",[holding.post]);
+  await transfer(holding,splitLot.id,1,250,'explicit-move');
+  check(await held(1),[{lot_no:'SPLIT-B',quantity:250}]);
+  check(await held(2),[{lot_no:'SPLIT-A',quantity:250}]);
   console.log(JSON.stringify({ mode: 'synthetic product/lot identity, progress corrections, stock, shipping reversal and retention', passed }));
 } catch (error) {
   console.error(JSON.stringify({ error: error.message, where: error.where, detail: error.detail }));

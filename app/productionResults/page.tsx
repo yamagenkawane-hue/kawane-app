@@ -159,6 +159,7 @@ function ProductionResultsContent() {
   const [lotComment, setLotComment] = useState("");
   const [routeNotice, setRouteNotice] = useState("");
   const queryAppliedRef = useRef(false);
+  const [receipts,setReceipts] = useState<{target_id:string; returned_date:string; remaining:number}[]>([]);
   const registrationRequestRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const selectedSchedule = useMemo(
@@ -268,7 +269,7 @@ function ProductionResultsContent() {
         dailyScheduleResult,
         orderProcessResult,
         postResult,
-        resultResult, externalRoutes,
+        resultResult, externalRoutes, waiting,
       ] =
         await Promise.all([
           fetchAllRows((from, to) => supabase
@@ -287,8 +288,11 @@ function ProductionResultsContent() {
             .order("created_at", { ascending: false })
             .limit(30),
           fetchAllRows((from,to) => supabase.from("product_processes").select("id,process_master(outsourcing,process_id)").order("id").range(from,to)),
+          fetchAllRows((from,to) => supabase.from("outsource_receipts").select("target_id,returned_date,remaining").gt("remaining",0).order("id").range(from,to)),
         ]);
 
+      if (waiting.error) throw waiting.error;
+      setReceipts(waiting.data);
       if (externalRoutes.error) throw externalRoutes.error;
       const external = new Set<string>();
       const kinds = new Map<string,string>();
@@ -406,7 +410,8 @@ function ProductionResultsContent() {
       !isOutsourceTransfer({process_name: next.processName, subcontractor_id: next.subcontractorId}) &&
       (["manufacturing","cleaning","inspection","measurement","packaging"].includes(kind || "")
         ? kind === "manufacturing" : /製造|プレス/.test(next.processName)));
-    if (selectedOrderProcess.plannedAmount <= 0 || selectedOrderProcess.completedAmount < selectedOrderProcess.plannedAmount) {
+    const registeringReturnedLot = manufacturingNext && new URLSearchParams(window.location.search).get("mode") === "manufacturing";
+    if (!registeringReturnedLot && (selectedOrderProcess.plannedAmount <= 0 || selectedOrderProcess.completedAmount < selectedOrderProcess.plannedAmount)) {
       return <FirstOutsourceForm key={selectedOrderProcess.id} process={selectedOrderProcess} manufacturingNext={manufacturingNext} />;
     }
     if (manufacturingNext) {
@@ -482,8 +487,7 @@ function ProductionResultsContent() {
       setLotNo("");
       setMaterialLotNo("");
       if (returnedManufacturing) {
-        const next = selectedScheduleOrderProcesses.find(step => step.processOrder > returnedManufacturing.processOrder);
-        alert(`ロット ${trimmedLotNo} の製造実績を登録しました。\n${resultAmount.toLocaleString("ja-JP")}個を${next?.processName || "梱包在庫"}へ移動しました。`);
+        alert(`ロット ${trimmedLotNo} を製造欄に${resultAmount.toLocaleString("ja-JP")}個登録しました。製造が終わったら「次工程へ移動」を押してください。`);
         window.location.assign("/reservation");
       } else {
         await fetchData();
@@ -546,11 +550,11 @@ function ProductionResultsContent() {
             <strong>{selectedSchedule.planAmount}</strong>
           </div>
           <div>
-            <span>登録済み数</span>
+            <span>{returnedManufacturing ? "製造完了数" : "登録済み数"}</span>
             <strong>{returnedManufacturing?.completedAmount ?? selectedSchedule.pressCompletedAmount}</strong>
           </div>
           <div>
-            <span>登録日</span>
+            <span>{returnedManufacturing ? "製造完了日" : "登録日"}</span>
             <strong>{(returnedManufacturing ? returnedManufacturing.completedDate : selectedSchedule.pressCompletedDate) || "-"}</strong>
           </div>
         </div>
@@ -609,13 +613,13 @@ function ProductionResultsContent() {
             完了済み {resultProcess?.completedAmount} / 登録可能{" "}
             {Math.max(
               0,
-              returnedManufacturing ? selectedOrderProcess.completedAmount - returnedManufacturing.completedAmount : getProcessAvailableAmount(selectedOrderProcess),
+              returnedManufacturing ? receipts.filter(r => r.target_id === returnedManufacturing.id && r.returned_date <= date).reduce((sum,r) => sum+r.remaining,0) : getProcessAvailableAmount(selectedOrderProcess),
             )}
           </div>
         )}
 
         <label className={styles.fieldGroup}>
-          <span>製造日</span>
+          <span>{returnedManufacturing ? "製造開始日" : "製造日"}</span>
           <input
             className={styles.input}
             type="date"

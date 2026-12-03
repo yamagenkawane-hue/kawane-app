@@ -3,7 +3,6 @@ import { useAppAuth } from "@/app/components/AuthProvider/AuthProvider";
 
 import Link from "next/link";
 import React from "react";
-import ManufacturingStart from "./ManufacturingStart";
 import ProgressCorrections from "./ProgressCorrections";
 import { LotProcessBalance, ReservationRowProps } from "@/app/type";
 import styles from "./page.module.css";
@@ -250,10 +249,10 @@ const ReservationList: React.FC<ReservationRowProps> = ({
         );
         const amounts = groupBalances.map(balance => formatAmount(balance.quantity));
         const waiting = group.label === "manufacturing" ? post.manufacturingReceipts || [] : [];
-        for (const receipt of waiting) {
-          lots.push(<span className={styles.lotLabel}>製造待ち（残り{formatAmount(receipt.remaining)}個）<span>戻り日：{receipt.returnedDate}</span>
-            <ManufacturingStart receipt={receipt} orderNo={post.orderNo} /></span>);
-          amounts.push(formatAmount(receipt.remaining));
+        if (waiting.length) {
+          lots.push(<span className={styles.lotLabel}>ロットNo未設定
+            <Link className={styles.transferButton} href={`/productionResults?orderNo=${encodeURIComponent(post.orderNo)}&mode=manufacturing`}>ロットNo登録</Link></span>);
+          amounts.push(formatAmount(waiting.reduce((sum, receipt) => sum + receipt.remaining, 0)));
         }
         if (pending) {
           const orderParam = encodeURIComponent(post.orderNo);
