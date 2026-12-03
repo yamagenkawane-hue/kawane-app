@@ -268,6 +268,18 @@ try {
   check(await stock(redoLot.lot_id),0);
   await one("set test.member='no'");
   await reject(correct(redo.post,'rename',redoLot.lot_id,null,722,'DENIED'),/権限/);
+  await one("set test.member='yes'");
+  await db.exec(read('20261203115324_returned_manufacturing_result.sql'));
+  await receive(uid(730),12);
+  const registerReturned = (qty,lot,material,key) => one("select register_returned_manufacturing_result($1,$2,'2026-10-08',$3,$4,$5,$6)",[queued.processes[1],queued.schedule,qty,lot,material,key]);
+  await registerReturned(55,'FORM-A','MAT-A','form-1');
+  await registerReturned(55,'FORM-A','MAT-A','form-1');
+  check((await one("select quantity from lots where post_id=$1 and lot_no='FORM-A' and material_lot_no='MAT-A'",[queued.post])).quantity,55);
+  await registerReturned(15,'START-B',null,'form-2');
+  check((await one("select b.quantity from lot_process_balance b join lots l on l.id=b.lot_id where l.lot_no='START-B' and b.order_process_id=$1",[queued.processes[1]])).quantity,25);
+  await reject(registerReturned(6,'EXCESS','M','too-many'),/数量/);
+  check((await one("select sum(remaining)::int n from outsource_receipts where post_id=$1",[queued.post])).n,5);
+  check((await one('select completed_amount from order_processes where id=$1',[queued.processes[1]])).completed_amount,70);
   console.log(JSON.stringify({ mode: 'synthetic product/lot identity, progress corrections, stock, shipping reversal and retention', passed }));
 } catch (error) {
   console.error(JSON.stringify({ error: error.message, where: error.where, detail: error.detail }));

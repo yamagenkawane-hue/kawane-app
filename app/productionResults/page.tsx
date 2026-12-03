@@ -1,6 +1,6 @@
 "use client";
 import FirstOutsourceForm from "./FirstOutsourceForm";
-import ReturnedManufacturingResults from "./ReturnedManufacturingResults";
+
 import { isOutsourceTransfer } from "@/lib/outsourceTransfer";
 import { ensureOrderRoute } from "@/lib/ensureOrderRoute";
 import { authFetch } from "@/lib/auth/client";
@@ -152,7 +152,7 @@ function ProductionResultsContent() {
   const [orderProcessId, setOrderProcessId] = useState("");
   const [lotNo, setLotNo] = useState("");
   const [materialLotNo, setMaterialLotNo] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" }));
   const [amount, setAmount] = useState<number | "">("");
   const [loading, setLoading] = useState(false);
   const [numpadOpen, setNumpadOpen] = useState(false);
@@ -396,6 +396,27 @@ function ProductionResultsContent() {
     }, 0);
   }, [ensureOrderProcesses, schedules]);
 
+  let returnedManufacturing: OrderProcess | undefined;
+  let returnedOutsourceContent = null;
+  if (selectedOrderProcess && selectedOrderProcess.postId === selectedPostId && (externalMasters.has(selectedOrderProcess.productProcessId || "") ||
+    isOutsourceTransfer({ process_name: selectedOrderProcess.processName, subcontractor_id: selectedOrderProcess.subcontractorId }))) {
+    const next = selectedScheduleOrderProcesses[1];
+    const kind = masterKinds.get(next?.productProcessId || "");
+    const manufacturingNext = Boolean(next && !externalMasters.has(next.productProcessId || "") &&
+      !isOutsourceTransfer({process_name: next.processName, subcontractor_id: next.subcontractorId}) &&
+      (["manufacturing","cleaning","inspection","measurement","packaging"].includes(kind || "")
+        ? kind === "manufacturing" : /製造|プレス/.test(next.processName)));
+    if (selectedOrderProcess.plannedAmount <= 0 || selectedOrderProcess.completedAmount < selectedOrderProcess.plannedAmount) {
+      return <FirstOutsourceForm key={selectedOrderProcess.id} process={selectedOrderProcess} manufacturingNext={manufacturingNext} />;
+    }
+    if (manufacturingNext) {
+      returnedManufacturing = next;
+    } else {
+      returnedOutsourceContent = <p className={styles.notice}>外注から全数量が戻りました。以降の工程は進捗管理で確認できます。</p>;
+    }
+  }
+  const resultProcess = returnedManufacturing ?? selectedOrderProcess;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLotComment("");
@@ -405,7 +426,7 @@ function ProductionResultsContent() {
       return;
     }
 
-    if (!selectedOrderProcess || !selectedPostId || selectedOrderProcess.postId !== selectedPostId) {
+    if (!resultProcess || !selectedPostId || resultProcess.postId !== selectedPostId) {
       alert("製造工程予定がありません。製品工程マスタを確認してください。");
       return;
     }
@@ -433,7 +454,7 @@ function ProductionResultsContent() {
       }
 
       const trimmedLotNo = lotNo.trim();
-      const fingerprint = JSON.stringify([selectedOrderProcess.id, selectedSchedule.id, date, resultAmount, trimmedLotNo, materialLotNo.trim()]);
+      const fingerprint = JSON.stringify([resultProcess.id, selectedSchedule.id, date, resultAmount, trimmedLotNo, materialLotNo.trim()]);
       if (registrationRequestRef.current?.fingerprint !== fingerprint) {
         registrationRequestRef.current = {
           fingerprint,
@@ -442,8 +463,8 @@ function ProductionResultsContent() {
         };
       }
       const idempotencyKey = registrationRequestRef.current.key;
-      const { error } = await supabase.rpc("register_manufacturing_lot_result", {
-        p_order_process_id: selectedOrderProcess.id,
+      const { error } = await supabase.rpc(returnedManufacturing ? "register_returned_manufacturing_result" : "register_manufacturing_lot_result", {
+        p_order_process_id: resultProcess.id,
         p_schedule_id: isPostScheduleId(selectedSchedule.id)
           ? null
           : selectedSchedule.id,
@@ -491,22 +512,6 @@ function ProductionResultsContent() {
     return "-";
   };
 
-  let returnedOutsourceContent = null;
-  if (selectedOrderProcess && selectedOrderProcess.postId === selectedPostId && (externalMasters.has(selectedOrderProcess.productProcessId || "") ||
-    isOutsourceTransfer({ process_name: selectedOrderProcess.processName, subcontractor_id: selectedOrderProcess.subcontractorId }))) {
-    const next = selectedScheduleOrderProcesses[1];
-    const kind = masterKinds.get(next?.productProcessId || "");
-    const manufacturingNext = Boolean(next && !externalMasters.has(next.productProcessId || "") &&
-      !isOutsourceTransfer({process_name: next.processName, subcontractor_id: next.subcontractorId}) &&
-      (["manufacturing","cleaning","inspection","measurement","packaging"].includes(kind || "")
-        ? kind === "manufacturing" : /製造|プレス/.test(next.processName)));
-    if (selectedOrderProcess.plannedAmount <= 0 || selectedOrderProcess.completedAmount < selectedOrderProcess.plannedAmount) {
-      return <FirstOutsourceForm key={selectedOrderProcess.id} process={selectedOrderProcess} manufacturingNext={manufacturingNext} />;
-    }
-    returnedOutsourceContent = manufacturingNext && next
-      ? <ReturnedManufacturingResults key={next.id} process={next} />
-      : <p className={styles.notice}>外注から全数量が戻りました。以降の工程は進捗管理で確認できます。</p>;
-  }
   return (
     <div className={styles.container}>
       <div className={styles.headerArea}>
@@ -536,11 +541,11 @@ function ProductionResultsContent() {
           </div>
           <div>
             <span>登録済み数</span>
-            <strong>{selectedSchedule.pressCompletedAmount}</strong>
+            <strong>{returnedManufacturing?.completedAmount ?? selectedSchedule.pressCompletedAmount}</strong>
           </div>
           <div>
             <span>登録日</span>
-            <strong>{selectedSchedule.pressCompletedDate || "-"}</strong>
+            <strong>{(returnedManufacturing ? returnedManufacturing.completedDate : selectedSchedule.pressCompletedDate) || "-"}</strong>
           </div>
         </div>
       ) : (
@@ -595,10 +600,10 @@ function ProductionResultsContent() {
 
         {selectedOrderProcess && (
           <div className={styles.notice}>
-            完了済み {selectedOrderProcess.completedAmount} / 登録可能{" "}
+            完了済み {resultProcess?.completedAmount} / 登録可能{" "}
             {Math.max(
               0,
-              getProcessAvailableAmount(selectedOrderProcess),
+              returnedManufacturing ? selectedOrderProcess.completedAmount - returnedManufacturing.completedAmount : getProcessAvailableAmount(selectedOrderProcess),
             )}
           </div>
         )}

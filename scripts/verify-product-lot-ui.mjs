@@ -58,7 +58,6 @@ const mocks = { react: fixture.react, '@/lib/supabase': { __esModule: true, defa
   '@/lib/auth/client': { authFetch: async () => ({ ok: true, json: async () => [] }) },
   'next/navigation': { useRouter: () => ({ push() {} }), useSearchParams: () => new URLSearchParams() },
   './FirstOutsourceForm': { __esModule: true, default: 'OutsourceForm' },
-  './ReturnedManufacturingResults': { __esModule: true, default: 'ReturnedManufacturing' },
   '@/app/components/Numpad/Numpad': { __esModule: true, default: () => null },
 };
 const { ProductionResultsContent } = load('app/productionResults/page.tsx', mocks, '\nexport { ProductionResultsContent };');
@@ -88,7 +87,16 @@ for (const completedAmount of [0, 99, 100, 99]) {
   fixture.reset();
   const pageNodes = nodes(ProductionResultsContent());
   check(pageNodes.some(node => node.type === 'OutsourceForm'), completedAmount < 100);
-  check(pageNodes.some(node => node.type === 'ReturnedManufacturing' && node.props.process.id === 'manufacturing'), completedAmount === 100);
+  check(pageNodes.some(node => node.type === 'form'), completedAmount === 100);
+  if (completedAmount === 100) {
+    for (const placeholder of ['ロットNo','材料ロットNo','数量']) check(pageNodes.some(node => node.props.placeholder === placeholder),true);
+    values[9] = 'NEW-LOT';
+    values[10] = 'MATERIAL';
+    values[12] = 10;
+    await submit();
+    check(calls.at(-1).name,'register_returned_manufacturing_result');
+    check(calls.at(-1).args.p_order_process_id,'manufacturing');
+  }
 }
 
 // Invoke the actual lot-detail loader with deliberately overbroad mock data.
