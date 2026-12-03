@@ -49,7 +49,9 @@ export type LotProcessBalance = {
 };
 
 export type Post = {
+  manufacturingReceipts?: { id: string; returnedDate: string; remaining: number }[];
   id: string;
+  firstOutsource?: { processName: string; sentDate: string; quantity: number };
   hasProductRoute?: boolean;
   orderNo: string;
   lotNo?: string;

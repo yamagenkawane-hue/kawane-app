@@ -36,7 +36,7 @@ const getTotalInProcessAmount = (post: Post) =>
   (post.lotProcessBalances || []).reduce(
     (total, balance) =>
       balance.isHistoryOnly ? total : total + Number(balance.quantity || 0),
-    0,
+    (post.manufacturingReceipts || []).reduce((sum, receipt) => sum + receipt.remaining, 0),
   );
 
 const buildProgressGroupSummaryMap = (rows: Post[]) => {

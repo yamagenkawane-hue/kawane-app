@@ -3,6 +3,7 @@ import { useAppAuth } from "@/app/components/AuthProvider/AuthProvider";
 
 import Link from "next/link";
 import React from "react";
+import ManufacturingStart from "./ManufacturingStart";
 import { LotProcessBalance, ReservationRowProps } from "@/app/type";
 import styles from "./page.module.css";
 import { getProcessKind, getProgressDisplayGroup, getWeightedProcessProgress, isCompletionProcess, isOutsourceProcess } from "@/lib/progressProcess";
@@ -72,7 +73,7 @@ const renderRows = (
 const hasLotActionButtons = (balance: LotProcessBalance) =>
   !balance.isCompleted &&
   !balance.isHistoryOnly &&
-  (isOutsourceProcess(balance) || getProcessKind(balance) !== "manufacturing" || (balance.manufacturingPass ?? 0) >= 2) &&
+  (isOutsourceProcess(balance) || getProcessKind(balance) !== "manufacturing" || (balance.processPosition ?? balance.processOrder) > 1) &&
   balance.quantity > 0;
 
 const hasLotDetailLines = (balance: LotProcessBalance) =>
@@ -180,7 +181,7 @@ const ReservationList: React.FC<ReservationRowProps> = ({
   const totalInProcessAmount = balances.reduce(
     (total, balance) =>
       balance.isHistoryOnly ? total : total + Number(balance.quantity || 0),
-    0,
+    (post.manufacturingReceipts || []).reduce((sum, receipt) => sum + receipt.remaining, 0),
   );
   const displayTotalInProcessAmount =
     progressGroupSummary?.totalInProcessAmount ?? (totalInProcessAmount + Number(post.inventoryAmount || 0));
@@ -242,21 +243,40 @@ const ReservationList: React.FC<ReservationRowProps> = ({
 
       {processGroups.map((group) => {
         const groupBalances = getGroupBalances(balances, group);
+        const pending = group.label === "cleaning" ? post.firstOutsource : undefined;
+        const lots = groupBalances.map(balance =>
+          renderProcessLot(balance, post.orderNo, handleTransferLot, handleEditLotBalance)
+        );
+        const amounts = groupBalances.map(balance => formatAmount(balance.quantity));
+        const waiting = group.label === "manufacturing" ? post.manufacturingReceipts || [] : [];
+        for (const receipt of waiting) {
+          lots.push(<span className={styles.lotLabel}>製造待ち<span>戻り日：{receipt.returnedDate}</span>
+            <ManufacturingStart receipt={receipt} orderNo={post.orderNo} /></span>);
+          amounts.push(formatAmount(receipt.remaining));
+        }
+        if (pending) {
+          const orderParam = encodeURIComponent(post.orderNo);
+          const registrationUrl = `/productionResults?orderNo=${orderParam}`;
+          lots.unshift(
+            <span className={styles.lotLabel}>
+              <Link className={styles.outsourceBadge} href={`/outsourcing?orderNo=${orderParam}&returnTo=reservation`}>
+                外注中：{pending.processName}
+              </Link>
+              <span>出し日：{pending.sentDate}</span>
+              <Link className={styles.transferButton} href={registrationUrl}>次工程へ移動</Link>
+              <Link className={styles.editQuantityButton} href={`${registrationUrl}&edit=returnQuantity`}>数量編集</Link>
+            </span>
+          );
+          amounts.unshift(formatAmount(pending.quantity));
+        }
         const getGroupRowClassName = (index: number) =>
-          getBalanceRowClassName(groupBalances[index]);
+          (pending && index === 0) || (waiting.length && index >= groupBalances.length) ? styles.actionLogRow : getBalanceRowClassName(groupBalances[index - (pending ? 1 : 0)]);
 
         return (
           <React.Fragment key={group.label}>
             <td className={cellClassMap[group.label]}>
               {renderRows(
-                groupBalances.map((balance) =>
-                  renderProcessLot(
-                    balance,
-                    post.orderNo,
-                    handleTransferLot,
-                    handleEditLotBalance,
-                  ),
-                ),
+                lots,
                 styles.logRow,
                 "-",
                 getGroupRowClassName,
@@ -264,7 +284,7 @@ const ReservationList: React.FC<ReservationRowProps> = ({
             </td>
             <td className={amountClassMap[group.label]}>
               {renderRows(
-                groupBalances.map((balance) => formatAmount(balance.quantity)),
+                amounts,
                 styles.amountRow,
                 "0",
                 getGroupRowClassName,

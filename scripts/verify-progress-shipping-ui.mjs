@@ -86,7 +86,20 @@ check(actualKanaOrder,"2,4,1,3,0");
 const CustomerMasterPage=load("app/customerMaster/page.tsx",{"@/lib/supabase":{__esModule:true,default:{}}}).default;
 const customerForm=renderToStaticMarkup(React.createElement(CustomerMasterPage));
 check(customerForm.includes(">ふりがな<"),true);
-const Row=load("app/components/ReservationList/ReservationList.tsx").default;
+const Row=load("app/components/ReservationList/ReservationList.tsx",mocks).default;
+const waitingHtml=renderToStaticMarkup(React.createElement(Row,{post:{...base,manufacturingReceipts:[{id:"receipt",returnedDate:"2026-12-03",remaining:80}]},handleDelete:()=>{}}));
+check(waitingHtml.includes("製造待ち"),true);
+check(waitingHtml.includes(">製造開始</button>"),true);
+const {getFirstOutsourcePending}=load("lib/progressProcess.ts");
+for (const [sent, completed, expected] of [[null,0,0],["2026-12-03",0,500],["2026-12-03",200,300],["2026-12-03",500,0]]) {
+  const firstOutsource=getFirstOutsourcePending({process_order:1,process_name:"メッキ",outsource_sent_date:sent,planned_amount:500,completed_amount:completed},true);
+  const html=renderToStaticMarkup(React.createElement(Row,{post:{...base,firstOutsource},handleDelete:()=>{}}));
+  check(firstOutsource?.quantity || 0,expected);
+  check(html.includes("外注中：メッキ"),expected>0);
+  check(html.includes("出し日：2026-12-03"),expected>0);
+  check(html.includes('href="/productionResults?orderNo=A-1">次工程へ移動'),expected>0);
+  check(html.includes('href="/productionResults?orderNo=A-1&amp;edit=returnQuantity">数量編集'),expected>0);
+}
 for (const hasProductRoute of [false,true]) {
   const html=renderToStaticMarkup(React.createElement(Row,{
     post:{...base,id:"shaft",productName:"試作シャフトC",hasProductRoute},handleDelete:()=>{},

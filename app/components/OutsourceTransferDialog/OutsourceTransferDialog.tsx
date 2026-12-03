@@ -13,20 +13,25 @@ export type OutsourceTransferRequest = {
   quantity: number;
   dates: OutsourceTransferDates;
   idempotencyKey: string;
+  firstOrderNo?: string;
   isRemainder?: boolean;
   schedules?: OutsourceRemainder[];
   availableNewQuantity?: number;
 };
 
 type Props = {
+  manufacturingNext?: boolean;
+  editReturnQuantity?: boolean;
   request: OutsourceTransferRequest;
   today: string;
   onCancel: () => void;
-  onSubmit: (amount: number, dates: OutsourceTransferDates, scheduleId?: string) => Promise<void>;
+  onSubmit: (amount: number, dates: OutsourceTransferDates, scheduleId?: string, returnedLotNo?: string) => Promise<void>;
 };
 
-export default function OutsourceTransferDialog({ request, today, onCancel, onSubmit }: Props) {
+export default function OutsourceTransferDialog({ request, today, onCancel, onSubmit, editReturnQuantity = false, manufacturingNext = false }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const quantityRef = useRef<HTMLInputElement>(null);
+  const [returnedLotNo, setReturnedLotNo] = useState("");
   const savingRef = useRef(false);
   const [dates, setDates] = useState(request.dates);
   const [amount, setAmount] = useState(String(request.isRemainder?Math.min(request.quantity,request.schedules?.[0]?request.schedules[0].quantity-request.schedules[0].movedAmount:request.availableNewQuantity||0):request.quantity));
@@ -41,8 +46,9 @@ export default function OutsourceTransferDialog({ request, today, onCancel, onSu
   useEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
+    if (editReturnQuantity) quantityRef.current?.focus();
     return () => { dialog?.close(); };
-  }, []);
+  }, [editReturnQuantity]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -54,11 +60,15 @@ export default function OutsourceTransferDialog({ request, today, onCancel, onSu
       setError(`移動数量は1〜${maxQuantity}の整数で入力してください。`);
       return;
     }
+    if (request.firstOrderNo && !manufacturingNext && dates.returnedDate && !returnedLotNo.trim()) {
+      setError("戻った製品のロットNoを入力してください。");
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
     setError("");
     try {
-      await onSubmit(quantity, dates, scheduleId||undefined);
+      await onSubmit(quantity, dates, scheduleId||undefined, returnedLotNo.trim());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "外注日程の登録・工程移動に失敗しました。");
     } finally {
@@ -76,8 +86,8 @@ export default function OutsourceTransferDialog({ request, today, onCancel, onSu
       onCancel={event => { event.preventDefault(); if (!savingRef.current) onCancel(); }}>
       <form onSubmit={submit}>
         <h2 id="outsource-transfer-title">{request.isRemainder?"残数分の外注日程を登録":"外注日程を登録"}</h2>
-        <p>{request.lotNo} ／ {request.processName}</p>
-        <p>出し日のみでも登録できます。予定日は任意です。戻り日（実績日）を入力して登録すると次工程へ移動します。登録済みの日付は引き継ぎます。</p>
+        <p>{request.firstOrderNo || request.lotNo} ／ {request.processName}</p>
+        <p>{manufacturingNext ? "出し日だけで保存できます。戻り日と数量を登録すると製造待ちになります。ロットNoは製造開始時に入力します。" : "出し日のみでも登録できます。予定日は任意です。戻り日（実績日）を入力して登録すると次工程へ移動します。登録済みの日付は引き継ぎます。"}</p>
         <fieldset disabled={saving} className={styles.fields}>
           {request.isRemainder&&<label><span>対象の追加日程</span>
             <select value={scheduleId} onChange={event=>{
@@ -92,14 +102,17 @@ export default function OutsourceTransferDialog({ request, today, onCancel, onSu
           {fields.map(([key, label]) => (
             <label key={key}>
               <span>{label}{registeredDates[key] ? "（登録済み）" : ""}</span>
-              <input type="date" required={key === "sentDate"} value={dates[key]} readOnly={Boolean(registeredDates[key])}
+              <input type="date" required={key === "sentDate" || (editReturnQuantity && key === "returnedDate")} value={dates[key]} readOnly={Boolean(registeredDates[key])}
                 max={key === "expectedDate" ? undefined : today}
                 min={key === "sentDate" ? undefined : dates.sentDate || undefined}
                 onChange={event => setDates(previous => ({ ...previous, [key]: event.target.value }))} />
             </label>
           ))}
-          <label><span>数量（戻り日登録時の移動数量）</span>
-            <input type="number" required min={1} max={maxQuantity} step={1} value={amount}
+          {request.firstOrderNo && !manufacturingNext && dates.returnedDate && <label><span>ロットNo</span>
+            <input required value={returnedLotNo} onChange={event => setReturnedLotNo(event.target.value)} />
+          </label>}
+          <label><span>{manufacturingNext ? "戻った数量" : "数量（戻り日登録時の移動数量）"}</span>
+            <input ref={quantityRef} type="number" required min={1} max={maxQuantity} step={1} value={amount}
               onChange={event => setAmount(event.target.value)} />
           </label>
         </fieldset>

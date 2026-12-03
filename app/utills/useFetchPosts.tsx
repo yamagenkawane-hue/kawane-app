@@ -2,7 +2,7 @@ import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useEffect, useState } from "react";
 import supabase from "../../lib/supabase";
 import { LotProcessBalance, Post } from "../type";
-import { buildProcessDisplayMap } from "@/lib/progressProcess";
+import { buildProcessDisplayMap, getFirstOutsourcePending } from "@/lib/progressProcess";
 import {
   buildOrderProcessProgressMap,
   buildOrderProcessStatusMap,
@@ -91,6 +91,7 @@ export const useFetchPosts = () => {
           transferHistoryResult,
           productProcessResult,
           customerResult,
+          receipts,
         ] = await Promise.all([
           fetchAllRows((from, to) => supabase
             .from("v_posts_with_master")
@@ -125,6 +126,8 @@ export const useFetchPosts = () => {
             .select("id,product_id,product_code,process_master(process_id,name,outsourcing)").order("id").range(from, to)),
           fetchAllRows((from,to)=>supabase.from("customer_master")
             .select("id,customer_name,customer_name_kana").order("id").range(from,to)),
+          fetchAllRows((from,to) => supabase.from("outsource_receipts").select("id,post_id,returned_date,remaining")
+            .gt("remaining",0).order("returned_date").order("id").range(from,to)),
         ]);
 
         const { data, error } = postResult;
@@ -139,6 +142,13 @@ export const useFetchPosts = () => {
         if (transferHistoryResult.error) throw transferHistoryResult.error;
         if (productProcessResult.error) throw productProcessResult.error;
         if (customerResult.error) throw customerResult.error;
+        if (receipts.error) throw receipts.error;
+        const waitingByPost = new Map<string, NonNullable<Post["manufacturingReceipts"]>>();
+        for (const receipt of receipts.data) {
+          const entries = waitingByPost.get(receipt.post_id) || [];
+          entries.push({id: receipt.id, returnedDate: receipt.returned_date, remaining: receipt.remaining});
+          waitingByPost.set(receipt.post_id, entries);
+        }
         const routedIds = new Set(productProcessResult.data.map(process => process.product_id).filter(Boolean));
         const routedCodes = new Set(productProcessResult.data.map(process => process.product_code).filter(Boolean));
         const legacyCodes = new Set(productProcessResult.data.filter(process => !process.product_id).map(process => process.product_code).filter(Boolean));
@@ -156,6 +166,11 @@ export const useFetchPosts = () => {
 
         const lotBalancesByPost = new Map<string, LotProcessBalance[]>();
         const processDisplayMap = buildProcessDisplayMap(orderProcessResult.data || [], productProcessResult.data || []);
+        const firstOutsourceByPost = new Map<string, NonNullable<Post["firstOutsource"]>>();
+        for (const step of orderProcessResult.data || []) {
+          const pending = getFirstOutsourcePending(step, processDisplayMap.get(step.id)?.isOutsource);
+          if (pending) firstOutsourceByPost.set(step.post_id, pending);
+        }
         for (const row of lotBalanceResult.data || []) {
           const mapped = mapLotProcessBalance(row as Record<string, unknown>);
           const balance = { ...mapped, ...processDisplayMap.get(mapped.orderProcessId) };
@@ -389,6 +404,8 @@ export const useFetchPosts = () => {
 
           return {
             id: row.id,
+            firstOutsource: firstOutsourceByPost.get(row.id),
+            manufacturingReceipts: waitingByPost.get(row.id),
             hasProductRoute: row.product_id
               ? routedIds.has(row.product_id) || legacyCodes.has(row.product_code)
               : routedCodes.has(row.product_code),

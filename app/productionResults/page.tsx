@@ -1,4 +1,6 @@
 "use client";
+import FirstOutsourceForm from "./FirstOutsourceForm";
+import { isOutsourceTransfer } from "@/lib/outsourceTransfer";
 import { ensureOrderRoute } from "@/lib/ensureOrderRoute";
 import { authFetch } from "@/lib/auth/client";
 import { fetchAllRows } from "@/lib/fetchAllRows";
@@ -138,6 +140,8 @@ const filterSchedulesByActivePosts = (
 
 function ProductionResultsContent() {
   const router = useRouter();
+  const [externalMasters, setExternalMasters] = useState(new Set<string>());
+  const [masterKinds, setMasterKinds] = useState(new Map<string,string>());
   const [schedules, setSchedules] = useState<ProductionSchedule[]>([]);
   const [orderProcesses, setOrderProcesses] = useState<OrderProcess[]>([]);
   const [posts, setPosts] = useState<PostData[]>([]);
@@ -263,7 +267,7 @@ function ProductionResultsContent() {
         dailyScheduleResult,
         orderProcessResult,
         postResult,
-        resultResult,
+        resultResult, externalRoutes,
       ] =
         await Promise.all([
           fetchAllRows((from, to) => supabase
@@ -281,8 +285,19 @@ function ProductionResultsContent() {
             .select(RESULT_SELECT_COLUMNS)
             .order("created_at", { ascending: false })
             .limit(30),
+          fetchAllRows((from,to) => supabase.from("product_processes").select("id,process_master(outsourcing,process_id)").order("id").range(from,to)),
         ]);
 
+      if (externalRoutes.error) throw externalRoutes.error;
+      const external = new Set<string>();
+      const kinds = new Map<string,string>();
+      for (const row of externalRoutes.data) {
+        const master = Array.isArray(row.process_master) ? row.process_master[0] : row.process_master;
+        if (master?.outsourcing) external.add(row.id);
+        if (master?.process_id) kinds.set(row.id, master.process_id);
+      }
+      setExternalMasters(external);
+      setMasterKinds(kinds);
       if (scheduleResult.error) throw scheduleResult.error;
       if (!dailyScheduleResult.ok) {
         throw new Error("daily production fetch failed");
@@ -299,11 +314,19 @@ function ProductionResultsContent() {
 
 
       const dailyRows: Record<string, unknown>[] = await dailyScheduleResult.json();
-      const activePosts: PostData[] = (dailyRows || [])
+      // A due-date click targets an open order even before it appears on the daily plan.
+      const orderNo = new URLSearchParams(window.location.search).get("orderNo");
+      const linkedOrder = postResult.data?.find(row =>
+        row.order_no === orderNo && row.delete !== true && Number(row.remaining_amount) > 0
+      );
+      const availableRows = linkedOrder && !dailyRows.some(row => row.id === linkedOrder.id)
+        ? [...dailyRows, linkedOrder]
+        : dailyRows;
+      const activePosts: PostData[] = availableRows
         .filter((row: Record<string, unknown>) => row.delete !== true)
         .map(mapPostRow);
       const activePostIds = new Set(activePosts.map((post) => post.id));
-      const dailySchedules = (dailyRows || [])
+      const dailySchedules = availableRows
         .filter((row: Record<string, unknown>) => row.delete !== true)
         .map(mapPostToSchedule);
       const manualSchedules = (scheduleResult.data || []).map(mapScheduleRow);
@@ -467,6 +490,16 @@ function ProductionResultsContent() {
     return "-";
   };
 
+  if (selectedOrderProcess && (externalMasters.has(selectedOrderProcess.productProcessId || "") ||
+    isOutsourceTransfer({ process_name: selectedOrderProcess.processName, subcontractor_id: selectedOrderProcess.subcontractorId }))) {
+    const next = selectedScheduleOrderProcesses[1];
+    const kind = masterKinds.get(next?.productProcessId || "");
+    const manufacturingNext = Boolean(next && !externalMasters.has(next.productProcessId || "") &&
+      !isOutsourceTransfer({process_name: next.processName, subcontractor_id: next.subcontractorId}) &&
+      (["manufacturing","cleaning","inspection","measurement","packaging"].includes(kind || "")
+        ? kind === "manufacturing" : /製造|プレス/.test(next.processName)));
+    return <FirstOutsourceForm key={selectedOrderProcess.id} process={selectedOrderProcess} manufacturingNext={manufacturingNext} />;
+  }
   return (
     <div className={styles.container}>
       <div className={styles.headerArea}>

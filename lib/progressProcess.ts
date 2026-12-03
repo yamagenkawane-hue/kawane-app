@@ -57,6 +57,16 @@ type OrderProcess = {
   subcontractor_id?: string | null;
 };
 
+export function getFirstOutsourcePending(
+  step: OrderProcess & { outsource_sent_date: string | null; planned_amount: number | null; completed_amount: number | null },
+  isOutsource?: boolean,
+) {
+  const quantity = Number(step.planned_amount) - Number(step.completed_amount);
+  if (step.process_order === 1 && isOutsource && step.outsource_sent_date && quantity > 0) {
+    return { processName: step.process_name, sentDate: step.outsource_sent_date, quantity };
+  }
+}
+
 export function buildProcessDisplayMap(
   processes: OrderProcess[], productProcesses: { id: string; process_master: unknown }[],
 ) {

@@ -187,6 +187,46 @@ try {
   check(lotHistoryBelongsTo({ post_id: 'pb', lot_no: lot.lotNo }, lot, true), false);
   check(lotHistoryBelongsTo({ post_id: 'pa', lot_no: lot.lotNo }, lot, true), true);
   check(lotHistoryBelongsTo({ post_id: 'pa', lot_no: lot.lotNo }, lot, false), false);
+  await db.exec("create table process_master(id uuid primary key, outsourcing boolean); create table product_processes(id uuid primary key, process_master_id uuid)");
+  await db.exec(read('20261203095452_first_outsource_return.sql'));
+  await db.exec("set test.member = 'yes'");
+  const outside = await flow(a);
+  const first = outside.processes[0];
+  await one("update order_processes set process_name='外注' where id=$1", [first]);
+  const saveOutside = (returned, lotNo, quantity, key) => one(
+    "select register_first_outsource($1,'2026-10-01',null,$2,$3,$4,$5)",
+    [first, returned, lotNo, quantity, key]);
+  await saveOutside(null, null, null, 'send');
+  check(await amount(outside), 0);
+  await reject(saveOutside('2026-10-03', null, 30, 'missing'), /ロットNo/);
+  await saveOutside('2026-10-03', 'OUT-A', 30, 'partial');
+  await saveOutside('2026-10-03', 'OUT-A', 30, 'partial');
+  check(await amount(outside), 30);
+  await reject(saveOutside('2026-10-04', 'OUT-B', 71, 'excess'), /残数/);
+  await saveOutside('2026-10-04', 'OUT-B', 70, 'rest');
+  check(await amount(outside), 100);
+  check((await db.query('select quantity from lot_process_balance where order_process_id=$1 order by quantity', [outside.processes[1]])).rows.map(row => row.quantity), [30,70]);
+  await db.exec("alter table process_master add column process_id text");
+  await db.exec(read('20261203104702_outsource_manufacturing_queue.sql'));
+  const queued = await flow(a);
+  await one("update order_processes set process_name='外注' where id=$1",[queued.processes[0]]);
+  await one("update order_processes set process_name='製造' where id=$1",[queued.processes[1]]);
+  const receive = (key, qty) => one("select receive_for_manufacturing($1,'2026-10-01',null,'2026-10-03',$2,$3)",[queued.processes[0],qty,key]);
+  const start = (key,date,qty,lot) => one("select start_returned_manufacturing($1,$2,$3,$4,$5)",[uid(700),date,lot,qty,key]);
+  await receive(uid(700),60);
+  await receive(uid(700),60);
+  check((await one('select count(*)::int n from lots where post_id=$1',[queued.post])).n,0);
+  await receive(uid(701),40);
+  check(await amount(queued),100);
+  await reject(start(uid(702),'2026-10-02',20,'START-A'),/開始日/);
+  await start(uid(702),'2026-10-05',20,'START-A');
+  await start(uid(702),'2026-10-05',20,'START-A');
+  check((await one('select remaining from outsource_receipts where id=$1',[uid(700)])).remaining,40);
+  await reject(start(uid(703),'2026-10-06',41,'START-B'),/数量/);
+  await start(uid(703),'2026-10-06',40,'START-B');
+  check((await one('select sum(quantity)::int n from lot_process_balance where order_process_id=$1',[queued.processes[1]])).n,60);
+  check((await one('select sum(remaining)::int n from outsource_receipts where post_id=$1',[queued.post])).n,40);
+  check((await one('select completed_amount from order_processes where id=$1',[queued.processes[1]])).completed_amount,0);
   console.log(JSON.stringify({ mode: 'synthetic product/lot identity, stock, shipping reversal and retention', passed }));
 } catch (error) {
   console.error(JSON.stringify({ error: error.message, where: error.where, detail: error.detail }));
