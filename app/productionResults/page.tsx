@@ -18,6 +18,7 @@ import {
 import styles from "./page.module.css";
 
 const postScheduleId = (postId: string) => `post:${postId}`;
+const missingRouteMessage = "この製品の工程が未登録です。「マスタ設定」→「製品工程マスタ」で対象製品の工程を登録してから、進捗管理で納期をもう一度クリックしてください。";
 
 const SCHEDULE_SELECT_COLUMNS =
   "id,post_id,product_id,order_no,customer_name,product_name,press_number,lot_no,plan_amount,press_completed_amount,press_completed_date,created_at,updated_at";
@@ -151,6 +152,7 @@ function ProductionResultsContent() {
   const [loading, setLoading] = useState(false);
   const [numpadOpen, setNumpadOpen] = useState(false);
   const [lotComment, setLotComment] = useState("");
+  const [routeNotice, setRouteNotice] = useState("");
   const queryAppliedRef = useRef(false);
   const registrationRequestRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -237,16 +239,17 @@ function ProductionResultsContent() {
   const ensureOrderProcesses = useCallback(
     async (schedule: ProductionSchedule, postList = posts) => {
       const postId = findPostIdForSchedule(schedule, postList);
-      if (!postId) return;
+      if (!postId) throw new Error("対象の受注が見つかりません");
 
       const existingProcesses = orderProcesses.filter(
         (process) => process.postId === postId,
       );
-      if (existingProcesses.length > 0) return;
+      if (existingProcesses.length > 0) return true;
 
       await ensureOrderRoute(supabase, postId);
 
-      await fetchOrderProcesses();
+      const refreshed = await fetchOrderProcesses();
+      return refreshed.some(process => process.postId === postId);
     },
     [fetchOrderProcesses, findPostIdForSchedule, orderProcesses, posts],
   );
@@ -353,10 +356,15 @@ function ProductionResultsContent() {
       void (async () => {
         try {
           setLoading(true);
-          await ensureOrderProcesses(matchedSchedule);
+          if (!(await ensureOrderProcesses(matchedSchedule))) {
+            setRouteNotice(missingRouteMessage);
+            alert(missingRouteMessage);
+          }
         } catch (error) {
           console.error(error);
-          alert("工程予定の自動作成に失敗しました。製品工程マスタを確認してください。");
+          const message = "受注の工程予定を準備できませんでした。画面を再読み込みしてください。";
+          setRouteNotice(message);
+          alert(message);
         } finally {
           setLoading(false);
         }
@@ -531,9 +539,9 @@ function ProductionResultsContent() {
           </>
         )}
 
-        {selectedSchedule && selectedScheduleOrderProcesses.length === 0 && (
+        {routeNotice && selectedScheduleOrderProcesses.length === 0 && (
           <div className={styles.notice}>
-            この受注の工程予定がありません。製品工程マスタを確認してください。
+            {routeNotice}
           </div>
         )}
 
@@ -579,7 +587,7 @@ function ProductionResultsContent() {
           />
         </label>
 
-        <button className={styles.submitButton} type="submit">
+        <button className={styles.submitButton} type="submit" disabled={loading || !selectedOrderProcess}>
           製造実績登録
         </button>
       </form>

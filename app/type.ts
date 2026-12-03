@@ -50,6 +50,7 @@ export type LotProcessBalance = {
 
 export type Post = {
   id: string;
+  hasProductRoute?: boolean;
   orderNo: string;
   lotNo?: string;
   productCode: string;

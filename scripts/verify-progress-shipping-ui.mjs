@@ -87,6 +87,13 @@ const CustomerMasterPage=load("app/customerMaster/page.tsx",{"@/lib/supabase":{_
 const customerForm=renderToStaticMarkup(React.createElement(CustomerMasterPage));
 check(customerForm.includes(">ふりがな<"),true);
 const Row=load("app/components/ReservationList/ReservationList.tsx").default;
+for (const hasProductRoute of [false,true]) {
+  const html=renderToStaticMarkup(React.createElement(Row,{
+    post:{...base,id:"shaft",productName:"試作シャフトC",hasProductRoute},handleDelete:()=>{},
+  }));
+  check(html.includes('href="/productionResults?orderNo=A-1"'),hasProductRoute);
+  check(/<button[^>]*>2026-12-01<\/button>/.test(html),!hasProductRoute);
+}
 const {buildProcessDisplayMap}=load("lib/progressProcess.ts");
 const route=["製造","洗浄","製造","洗浄","検査","梱包"].map((process_name,index)=>({
   id:String(index+1),post_id:"one",process_name,process_order:index+1,

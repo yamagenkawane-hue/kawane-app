@@ -226,12 +226,17 @@ const ReservationList: React.FC<ReservationRowProps> = ({
         </>
       )}
       <td className={styles.deliveryCell}>
-        <Link
+        {post.hasProductRoute ? <Link
           className={`${styles.deliveryLink} ${deliveryClass}`}
           href={`/productionResults?orderNo=${encodeURIComponent(post.orderNo)}`}
         >
           {post.deliveryDate || "-"}
-        </Link>
+        </Link> : (
+          <button type="button" className={`${styles.deliveryLink} ${deliveryClass}`}
+            onClick={() => window.alert(`「${post.productName}」の製品工程が未登録です。「マスタ設定」→「製品工程マスタ」で工程を登録してから、進捗管理を開き直してください。`)}>
+            {post.deliveryDate || "-"}
+          </button>
+        )}
       </td>
       <td className={styles.orderAmountCell}>{formatAmount(post.orderAmount)}</td>
 

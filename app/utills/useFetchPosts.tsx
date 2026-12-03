@@ -16,7 +16,7 @@ import {
 } from "./processProgress";
 
 const POST_SELECT_COLUMNS =
-  "id,order_no,lot_no,product_code,product_name,customer_id,customer_name,order_amount,delivery_date,completion_scheduled_date,remark,delete,shipment_closed_at,created_at,updated_at";
+  "id,order_no,lot_no,product_id,product_code,product_name,customer_id,customer_name,order_amount,delivery_date,completion_scheduled_date,remark,delete,shipment_closed_at,created_at,updated_at";
 
 const LOT_PROCESS_BALANCE_SELECT_COLUMNS =
   "id,post_id,order_no,lot_id,lot_no,material_lot_no,order_process_id,process_name,process_order,quantity,subcontractor_name";
@@ -122,7 +122,7 @@ export const useFetchPosts = () => {
               `${STOCK_IN_HISTORY_SELECT_COLUMNS},movement_type,reason,before_from_quantity,after_from_quantity,correction_quantity`,
             ).order("id").range(from, to)),
           fetchAllRows((from, to) => supabase.from("product_processes")
-            .select("id,process_master(process_id,name,outsourcing)").order("id").range(from, to)),
+            .select("id,product_id,product_code,process_master(process_id,name,outsourcing)").order("id").range(from, to)),
           fetchAllRows((from,to)=>supabase.from("customer_master")
             .select("id,customer_name,customer_name_kana").order("id").range(from,to)),
         ]);
@@ -139,6 +139,9 @@ export const useFetchPosts = () => {
         if (transferHistoryResult.error) throw transferHistoryResult.error;
         if (productProcessResult.error) throw productProcessResult.error;
         if (customerResult.error) throw customerResult.error;
+        const routedIds = new Set(productProcessResult.data.map(process => process.product_id).filter(Boolean));
+        const routedCodes = new Set(productProcessResult.data.map(process => process.product_code).filter(Boolean));
+        const legacyCodes = new Set(productProcessResult.data.filter(process => !process.product_id).map(process => process.product_code).filter(Boolean));
         const customerReadingsById=new Map((customerResult.data||[]).map(row=>[row.id,row.customer_name_kana||""]));
         const customerReadingsByName=new Map((customerResult.data||[]).map(row=>[row.customer_name,row.customer_name_kana||""]));
 
@@ -386,6 +389,9 @@ export const useFetchPosts = () => {
 
           return {
             id: row.id,
+            hasProductRoute: row.product_id
+              ? routedIds.has(row.product_id) || legacyCodes.has(row.product_code)
+              : routedCodes.has(row.product_code),
             orderNo: row.order_no || "",
             lotNo: row.lot_no || "",
             productCode: row.product_code || "",
