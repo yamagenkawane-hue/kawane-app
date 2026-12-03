@@ -88,7 +88,7 @@ const customerForm=renderToStaticMarkup(React.createElement(CustomerMasterPage))
 check(customerForm.includes(">ふりがな<"),true);
 const Row=load("app/components/ReservationList/ReservationList.tsx",mocks).default;
 const waitingHtml=renderToStaticMarkup(React.createElement(Row,{post:{...base,manufacturingReceipts:[{id:"receipt",returnedDate:"2026-12-03",remaining:80}]},handleDelete:()=>{}}));
-check(waitingHtml.includes("製造待ち"),true);
+check(waitingHtml.includes("製造待ち（残り80個）"),true);
 check(waitingHtml.includes(">製造開始</button>"),true);
 const {getFirstOutsourcePending}=load("lib/progressProcess.ts");
 for (const [sent, completed, expected] of [[null,0,0],["2026-12-03",0,500],["2026-12-03",200,300],["2026-12-03",500,0]]) {

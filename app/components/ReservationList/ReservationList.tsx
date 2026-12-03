@@ -251,7 +251,7 @@ const ReservationList: React.FC<ReservationRowProps> = ({
         const amounts = groupBalances.map(balance => formatAmount(balance.quantity));
         const waiting = group.label === "manufacturing" ? post.manufacturingReceipts || [] : [];
         for (const receipt of waiting) {
-          lots.push(<span className={styles.lotLabel}>製造待ち<span>戻り日：{receipt.returnedDate}</span>
+          lots.push(<span className={styles.lotLabel}>製造待ち（残り{formatAmount(receipt.remaining)}個）<span>戻り日：{receipt.returnedDate}</span>
             <ManufacturingStart receipt={receipt} orderNo={post.orderNo} /></span>);
           amounts.push(formatAmount(receipt.remaining));
         }

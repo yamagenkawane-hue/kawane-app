@@ -8,8 +8,10 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let passed = 0;
 const check = (a, b) => { assert.deepEqual(a, b); passed++; };
+const notices = [], navigations = [];
 function load(file, mocks = {}, append = '') {
-  const context = { exports: {}, console: { ...console, error() {} }, crypto, URLSearchParams, alert: () => {}, require: (name) => {
+  const context = { exports: {}, console: { ...console, error() {} }, crypto, URLSearchParams, alert: text => notices.push(text),
+    window: { location: { assign: url => navigations.push(url) } }, require: (name) => {
     if (name in mocks) return mocks[name];
     if (name.endsWith('.css')) return { __esModule: true, default: {} };
     if (name.startsWith('@/lib/') && name !== '@/lib/supabase') return load(`${name.slice(2)}.ts`, mocks);
@@ -83,7 +85,8 @@ values[2] = [schedule]; values[3] = [{ ...process, postId: a }]; values[4] = pos
 await submit(); check(calls.length, 4);
 for (const completedAmount of [0, 99, 100, 99]) {
   values[3] = [{ ...process, processName: 'メッキ', completedAmount },
-    { ...process, id: 'manufacturing', processOrder: 2, processName: '製造' }];
+    { ...process, id: 'manufacturing', processOrder: 2, processName: '製造' },
+    { ...process, id: 'inspection', processOrder: 3, processName: '検査' }];
   fixture.reset();
   const pageNodes = nodes(ProductionResultsContent());
   check(pageNodes.some(node => node.type === 'OutsourceForm'), completedAmount < 100);
@@ -96,6 +99,8 @@ for (const completedAmount of [0, 99, 100, 99]) {
     await submit();
     check(calls.at(-1).name,'register_returned_manufacturing_result');
     check(calls.at(-1).args.p_order_process_id,'manufacturing');
+    check(notices.at(-1).includes('10個を検査へ移動'),true);
+    check(navigations.at(-1),'/reservation');
   }
 }
 

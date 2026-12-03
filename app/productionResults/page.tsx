@@ -481,9 +481,15 @@ function ProductionResultsContent() {
       setAmount("");
       setLotNo("");
       setMaterialLotNo("");
-      await fetchData();
-      alert("製造実績を登録しました");
-      router.push("/reservation");
+      if (returnedManufacturing) {
+        const next = selectedScheduleOrderProcesses.find(step => step.processOrder > returnedManufacturing.processOrder);
+        alert(`ロット ${trimmedLotNo} の製造実績を登録しました。\n${resultAmount.toLocaleString("ja-JP")}個を${next?.processName || "梱包在庫"}へ移動しました。`);
+        window.location.assign("/reservation");
+      } else {
+        await fetchData();
+        alert("製造実績を登録しました");
+        router.push("/reservation");
+      }
     } catch (error) {
       console.error(error);
       const message = productionResultErrorComment(error, lotNo.trim());
