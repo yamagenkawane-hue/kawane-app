@@ -4,6 +4,7 @@ import { useAppAuth } from "@/app/components/AuthProvider/AuthProvider";
 import Link from "next/link";
 import React from "react";
 import ManufacturingStart from "./ManufacturingStart";
+import ProgressCorrections from "./ProgressCorrections";
 import { LotProcessBalance, ReservationRowProps } from "@/app/type";
 import styles from "./page.module.css";
 import { getProcessKind, getProgressDisplayGroup, getWeightedProcessProgress, isCompletionProcess, isOutsourceProcess } from "@/lib/progressProcess";
@@ -335,9 +336,12 @@ const ReservationList: React.FC<ReservationRowProps> = ({
       <td>{post.remark || "-"}</td>
 
       <td>
-        <button className={styles.deleteButton} onClick={handleDelete} disabled={!canManage} title={!canManage?"管理者のみ操作できます":undefined}>
-          誤登録取消
-        </button>
+        <div className={styles.orderActions}>
+          <ProgressCorrections postId={post.id} orderNo={post.orderNo} />
+          <button className={styles.deleteButton} onClick={handleDelete} disabled={!canManage} title={!canManage?"管理者のみ操作できます":undefined}>
+            誤登録取消
+          </button>
+        </div>
       </td>
     </tr>
   );

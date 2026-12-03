@@ -197,6 +197,8 @@ const chainRow=renderToStaticMarkup(React.createElement(Row,{post:{...base,id:"c
   handleDelete:()=>{},handleTransferLot:async()=>{}}));
 const cells=[...chainRow.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(match=>match[1]);
 check(cells.length,19);
+check(cells.filter(cell => cell.includes(">工程戻し・訂正</button>")), [cells.at(-1)]);
+check(cells.at(-1).includes("誤登録取消"), true);
 for(const stage of stages) check((chainRow.match(new RegExp(`>${stage.lotNo}<`,"g"))||[]).length,1);
 check(cells[7].includes("STAGE-o1")&&cells[7].includes("STAGE-o2")&&cells[7].includes("STAGE-o3"),true);
 check(cells[9].includes("STAGE-i"),true);check(cells[9].includes("STAGE-o2"),false);

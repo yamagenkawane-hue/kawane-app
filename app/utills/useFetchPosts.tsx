@@ -231,7 +231,7 @@ export const useFetchPosts = () => {
           if (!postId) continue;
 
           const movementType = String(row.movement_type || "");
-          if (!row.to_order_process_id && row.reason === "進捗管理から計量・梱包完了") {
+          if (!row.to_order_process_id && row.reason === "進捗管理から計量・梱包完了" && resultDates.has(String(row.source_result_id))) {
             completedMeasurementPosts.add(postId);
           }
           const transferDate = resultDates.get(String(row.source_result_id || "")) || "";
@@ -269,7 +269,7 @@ export const useFetchPosts = () => {
               ? Math.max(0, beforeQuantity - afterQuantity)
               : 0;
           const transferCorrection =
-            movementType === "quantity_correction"
+            movementType === "quantity_correction" && resultDates.has(String(row.source_result_id))
               ? Math.max(0, correctionQuantity)
               : 0;
           const adjustmentAmount = manualDecrease + transferCorrection;

@@ -219,6 +219,7 @@ export default function LotDetailPage() {
       remainderResult,
       masterResult,
       actorResult,
+      corrections,
     ] = await Promise.all([
       fetchAllRows((from, to) => supabase
         .from("production_results")
@@ -267,6 +268,8 @@ export default function LotDetailPage() {
         .select("id,process_name,process_order").eq("product_id",targetLot.productId)
         .order("process_order").order("id").range(from,to)) : Promise.resolve({data:[],error:null}),
       fetchAllRows<{ source_table: string; source_id: string; event_kind: string; actor_name: string }>((from,to) => supabase.rpc("get_lot_history_actors",{p_lot_id:targetLot.id}).range(from,to)),
+      fetchAllRows((from,to)=>supabase.from("progress_corrections").select("id,created_at,kind,quantity,detail,actor_name,old_no,lot_id")
+        .eq("lot_id",targetLot.id).order("id").range(from,to)),
     ]);
 
     if (actorResult.error) throw actorResult.error;
@@ -506,9 +509,15 @@ export default function LotDetailPage() {
       (row) => !fallbackActions.has(row.action),
     );
 
-    setHistoryRows(sortLotHistory([...detailRows, ...fallbackRows].map(row => ({...row,
+    if (corrections.error) throw corrections.error;
+    const correctionRows: HistoryRow[] = corrections.data.map(c=>({
+      id:c.id, date:c.created_at, sortOrder:0, section:c.lot_id ? "ロット履歴" : "注番工程履歴",
+      action:c.kind==="rename"?"ロットNo訂正":c.kind==="receipt"?"外注戻り取消":"工程戻し",
+      amount:c.quantity, target:c.old_no || targetLot.orderNo, detail:c.detail, actorName:c.actor_name,
+    }));
+    setHistoryRows(sortLotHistory([...correctionRows,...[...detailRows, ...fallbackRows].map(row => ({...row,
       actorName: actors.get(`${row.actorSource}/${row.actorId}/${row.actorKind}`) || "不明",
-    }))));
+    }))]));
   }, []);
 
   const loadLotDetail = useCallback(async () => {
@@ -684,7 +693,8 @@ export default function LotDetailPage() {
                 <tbody>
                   {paginatedHistory.map((history) => (
                     <tr key={history.id}>
-                      <td>{formatDate(history.date)}</td>
+                      <td>{history.date.includes("T") && ["工程戻し","外注戻り取消","ロットNo訂正"].includes(history.action)
+                        ? new Date(history.date).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}) : formatDate(history.date)}</td>
                       <td>{history.section}</td>
                       <td>{history.action}</td>
                       <td className={styles.numberCell}>
