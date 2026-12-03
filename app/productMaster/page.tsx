@@ -10,7 +10,7 @@ import { CustomerMaster, MaterialMaster, ProductMaster } from "@/app/type";
 import styles from "../masterCommon.module.css";
 
 const PRODUCT_SELECT_COLUMNS =
-  "id,product_code,product_name,customer_name,standard,unit,unit_weight,plan_amount";
+  "id,product_code,product_name,customer_name,customer_id,standard,unit,unit_weight,plan_amount";
 
 const CUSTOMER_SELECT_COLUMNS =
   "id,customer_name,shipping_offset_days,note";
@@ -22,6 +22,7 @@ type ProductRow = {
   id: string;
   product_code: string | null;
   product_name: string | null;
+  customer_id: string | null;
   customer_name: string | null;
   standard: string | null;
   unit: string | null;
@@ -64,6 +65,7 @@ const mapProduct = (row: ProductRow): ProductMaster => ({
   id: row.id,
   productCode: row.product_code || "",
   productName: row.product_name || "",
+  customerId: row.customer_id || "",
   customerName: row.customer_name || "",
   standard: row.standard || "",
   unit: row.unit || "",
@@ -101,13 +103,14 @@ const materialLabel = (material: MaterialMaster) => {
 
 export default function ProductMasterPage() {
   const [items, setItems] = useState<ProductMaster[]>([]);
+  const [baseline, setBaseline] = useState<ProductRow[]>([]);
   const [customers, setCustomers] = useState<CustomerMaster[]>([]);
   const [materials, setMaterials] = useState<MaterialMaster[]>([]);
   const [message, setMessage] = useState("");
   const [form, setForm] = useState(emptyForm);
   const [numpadTarget, setNumpadTarget] = useState<NumpadTarget>(null);
 
-  const fetchItems = async () => {
+  const reloadProducts = async () => {
     const { data, error } = await fetchAllRows((from, to) => supabase
       .from("v_product_master_with_customer")
       .select(PRODUCT_SELECT_COLUMNS)
@@ -115,11 +118,15 @@ export default function ProductMasterPage() {
 
     if (error) {
       setMessage("製品マスタの取得に失敗しました");
-      return;
+      return false;
     }
 
+    setBaseline((data || []) as ProductRow[]);
     setItems(((data || []) as ProductRow[]).map(mapProduct));
+    return true;
   };
+
+  const fetchItems = async () => { await reloadProducts(); };
 
   useEffect(() => {
     const loadItems = async () => {
@@ -153,6 +160,7 @@ export default function ProductMasterPage() {
         return;
       }
 
+      setBaseline((productResult.data || []) as ProductRow[]);
       setItems(((productResult.data || []) as ProductRow[]).map(mapProduct));
       setCustomers(
         ((customerResult.data || []) as CustomerRow[]).map(mapCustomer),
@@ -192,36 +200,40 @@ export default function ProductMasterPage() {
   };
 
   const handleBulkSave = async () => {
-    const invalid = items.find(
-      (item) => !item.productCode || !item.productName || !item.customerName,
-    );
-
-    if (invalid) {
-      setMessage("未入力の製品コード、製品名、得意先名があります");
+    const changes = [];
+    const originals = new Map(baseline.map(row => [row.id, row]));
+    for (const item of items) {
+      const row = originals.get(item.id);
+      if (!row) return;
+      const original = mapProduct(row);
+      const fields = {
+        product_code: [original.productCode, item.productCode],
+        product_name: [original.productName, item.productName],
+        customer_id: [original.customerId, item.customerId || null],
+        standard: [original.standard, item.standard],
+        unit: [original.unit, item.unit],
+        unit_weight: [original.unitWeight, Number(item.unitWeight)],
+        plan_amount: [original.planAmount, Number(item.planAmount)],
+      };
+      const expected: Record<string, unknown> = {};
+      const values: Record<string, unknown> = {};
+      for (const [column, [before, after]] of Object.entries(fields)) {
+        if ((before ?? "") === (after ?? "")) continue;
+        expected[column] = row[column as keyof ProductRow];
+        values[column] = after;
+      }
+      if (Object.keys(values).length) changes.push({ id: row.id, expected, values });
+    }
+    if (!changes.length) {
+      setMessage("変更はありません");
       return;
     }
-
-    for (const item of items) {
-      const { error } = await supabase
-        .from("product_master")
-        .update({
-          product_code: item.productCode,
-          product_name: item.productName,
-          customer_name: item.customerName,
-          standard: item.standard,
-          unit: item.unit,
-          unit_weight: Number(item.unitWeight || 0),
-          plan_amount: Number(item.planAmount || 0),
-        })
-        .eq("id", item.id);
-
-      if (error) {
-        setMessage(`${item.productCode} の保存に失敗しました: ${error.message}`);
-        return;
-      }
+    const { error } = await supabase.rpc("save_product_master_changes", { changes });
+    if (error) {
+      setMessage(`保存に失敗しました: ${error.message}`);
+      return;
     }
-
-    await fetchItems();
+    if (!await reloadProducts()) return;
     setMessage("製品マスタを一括保存しました");
   };
 
@@ -406,14 +418,14 @@ export default function ProductMasterPage() {
                 <td>
                   <select
                     className={styles.select}
-                    value={item.customerName}
+                    value={item.customerId}
                     onChange={(e) =>
-                      updateItem(item.id, "customerName", e.target.value)
+                      updateItem(item.id, "customerId", e.target.value)
                     }
                   >
-                    <option value="">得意先を選択</option>
+                    <option value="">{!item.customerId && item.customerName ? item.customerName : "得意先を選択"}</option>
                     {customers.map((customer) => (
-                      <option key={customer.id} value={customer.customerName}>
+                      <option key={customer.id} value={customer.id}>
                         {customer.customerName}
                       </option>
                     ))}

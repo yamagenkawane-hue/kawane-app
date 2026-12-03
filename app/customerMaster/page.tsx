@@ -16,6 +16,7 @@ const CUSTOMER_SELECT_COLUMNS =
 
 export default function CustomerMasterPage() {
   const [items, setItems] = useState<CustomerMaster[]>([]);
+  const [originals, setOriginals] = useState(new Map<string, CustomerMaster>());
   const [form, setForm] = useState({
     customerName: "",
     customerNameKana: "",
@@ -32,15 +33,15 @@ export default function CustomerMasterPage() {
         .select(CUSTOMER_SELECT_COLUMNS)
         .order("customer_name", { ascending: true }).order("id").range(from, to));
       if (error) throw error;
-      setItems(
-        (data || []).map((row) => ({
+      const mappedItems = (data || []).map((row) => ({
           id: row.id,
           customerName: row.customer_name || "",
           customerNameKana: row.customer_name_kana || "",
           shippingOffsetDays: row.shipping_offset_days || 0,
           note: row.note || "",
-        })).sort(compareCustomerNames),
-      );
+        })).sort(compareCustomerNames);
+      setItems(mappedItems);
+      setOriginals(new Map(mappedItems.map(item => [item.id, item])));
     } catch (error) {
       console.error(error);
       alert("得意先マスタの取得に失敗しました");
@@ -73,6 +74,7 @@ export default function CustomerMasterPage() {
           note: row.note || "",
         }));
 
+        setOriginals(new Map(mappedItems.map(item => [item.id, item])));
         setItems(mappedItems.sort(compareCustomerNames));
       } catch (error) {
         console.error(error);
@@ -107,13 +109,17 @@ export default function CustomerMasterPage() {
   };
 
   const handleSave = async (item: CustomerMaster) => {
-    const message=validateCustomerReading(item.customerName,item.customerNameKana||"");
+    const original = originals.get(item.id);
+    if (!original) return;
+    const readingChanged = original.customerNameKana !== item.customerNameKana;
+    const message = original.customerName !== item.customerName || readingChanged
+      ? validateCustomerReading(item.customerName, item.customerNameKana || "") : "";
     if(message) {alert(message);return;}
     const { error } = await supabase
       .from("customer_master")
       .update({
         customer_name: item.customerName,
-        customer_name_kana: (item.customerNameKana||"").trim(),
+        ...(readingChanged && { customer_name_kana: (item.customerNameKana || "").trim() }),
         shipping_offset_days: Number(item.shippingOffsetDays),
         note: item.note,
       })
@@ -225,7 +231,7 @@ export default function CustomerMasterPage() {
                 </td>
                 <td>
                   <input className={styles.tableInput} aria-label={`${item.customerName}のふりがな`}
-                    placeholder="漢字名は入力必須" maxLength={256} value={item.customerNameKana||""}
+                    placeholder="ふりがな" maxLength={256} value={item.customerNameKana||""}
                     onChange={e=>updateItem(item.id,"customerNameKana",e.target.value)}/>
                 </td>
                 <td>

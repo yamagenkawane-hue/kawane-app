@@ -78,7 +78,7 @@ export default function MaterialMasterPage() {
   }, []);
 
   const handleAdd = async () => {
-    if (!form.materialCode || !form.materialName) {
+    if (!form.materialCode || !form.materialName.trim()) {
       alert("材料コードと材料名を入力してください");
       return;
     }
@@ -86,7 +86,7 @@ export default function MaterialMasterPage() {
     const { error } = await supabase.from("material_master").insert({
       material_code: form.materialCode,
       material_number: form.materialNumber,
-      material_name: form.materialName,
+      material_name: form.materialName.trim(),
       size: form.size,
       remaining_amount: Number(form.remainingAmount || 0),
     });
@@ -111,12 +111,13 @@ export default function MaterialMasterPage() {
   };
 
   const handleSave = async (item: MaterialMaster) => {
+    if (!item.materialName.trim()) { alert("材料名を入力してください"); return; }
     const { error } = await supabase
       .from("material_master")
       .update({
         material_code: item.materialCode.trim() || null,
         material_number: item.materialNumber,
-        material_name: item.materialName,
+        material_name: item.materialName.trim(),
         size: item.size,
         remaining_amount: Number(item.remainingAmount || 0),
       })
